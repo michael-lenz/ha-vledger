@@ -115,7 +115,7 @@ development checkout runs differently —
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev,ha]"
 .venv/bin/python -m pytest -q
-.venv/bin/ruff check src tests custom_components
+.venv/bin/ruff check src tests custom_components acceptance
 node --test tests/frontend/model.test.mjs
 ```
 

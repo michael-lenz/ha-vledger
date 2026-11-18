@@ -81,8 +81,8 @@ back to, so a vehicle's months in `Europe/Berlin` are found:
 pkg install ruff
 python3 -m venv .venv
 .venv/bin/pip install -e ".[test]"
-.venv/bin/python -m pytest -q                     # the library and the acceptance tests
-ruff check src tests custom_components            # Termux's binary
+.venv/bin/python -m pytest -q                      # the library and the acceptance tests
+ruff check src tests custom_components acceptance  # Termux's binary
 ```
 
 `scripts/release.sh` takes the `ruff` on `PATH` when the interpreter has
@@ -95,12 +95,12 @@ version difference, not a broken tree.
 ## Running the checks
 
 ```bash
-.venv/bin/python -m pytest -q                     # everything: library, integration, acceptance
-.venv/bin/python -m pytest -q tests/ha            # the integration only
-.venv/bin/python -m pytest -q acceptance          # the acceptance tests only
-python -m pytest -q                               # the library and the acceptance tests, if the system Python has .[dev]
-.venv/bin/ruff check src tests custom_components  # the default rules, nothing more
-node --test tests/frontend/model.test.mjs         # the card's model
+.venv/bin/python -m pytest -q                                # everything: library, integration, acceptance
+.venv/bin/python -m pytest -q tests/ha                       # the integration only
+.venv/bin/python -m pytest -q acceptance                     # the acceptance tests only
+python -m pytest -q                                          # the library and the acceptance tests, if the system Python has .[dev]
+.venv/bin/ruff check src tests custom_components acceptance  # the default rules, nothing more
+node --test tests/frontend/model.test.mjs                    # the card's model
 ```
 
 **`python -m pytest`, never a bare `pytest`.** A `pytest` found on `PATH`
