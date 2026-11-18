@@ -18,7 +18,7 @@ jobs:
           python-version: "3.13"
       - run: pip install -e ".[dev]"
       - run: python -m pytest -q
-      - run: ruff check src tests custom_components
+      - run: ruff check src tests custom_components acceptance
 
   integration:
     runs-on: ubuntu-24.04
