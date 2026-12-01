@@ -403,7 +403,7 @@ def test_a_short_gap_inside_a_session_leaves_it_measured_and_counted(tmp_path, c
 
 
 def test_the_stops_late_odometer_report_is_no_movement_while_charging(tmp_path, capsys):
-    """ADR-0056, point 3: the odometer polled every six minutes reports the
+    """ADR-0057, point 3: the odometer polled every six minutes reports the
     stop four minutes into the charge; a drive after the window counts."""
     v = vehicle(tmp_path, capsys)
     for m in (-40, -34, -28, -22, -16, -10):                 # the odometer's cadence, measured
@@ -565,3 +565,59 @@ def test_a_charge_points_configuration_is_in_the_vehicles_manifest(tmp_path, cap
     l1.rebuild(tmp_path, cp)
     assert "chargepoints" not in l1.read_manifest(tmp_path, cp)
     assert main(["l1", "status", *v.b]) == 0
+
+
+def test_a_chargepoint_configuration_it_cannot_read_ends_the_run_with_a_message(tmp_path, capsys):
+    """ISSUE-0173: no traceback; the run is refused, naming the charge point
+    and what of its configuration is wrong."""
+    chargepoint(tmp_path, capsys, "home", HOME, [{"valid_from": "2026-01-01", "price": 0.30}])
+    v = vehicle(tmp_path, capsys)
+    end = charge(v, 0, 40, 80)
+    v.heartbeat(end + 30)
+    assert main(["derive", "charging", *v.b]) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err.strip() == ("vledger: charge point home: tariffs[0] lacks 'from'; "
+                           "tariffs[0] lacks 'eur_per_kwh' (vledger l0 validate --chargepoint home)")
+
+
+BAD_TARIFFS = [{"valid_from": "2026-01-01", "price": 0.30}]
+
+
+def test_a_chargepoint_it_cannot_read_leaves_a_vehicle_without_charging_alone(tmp_path, capsys):
+    """ISSUE-0173, review: every derivation of every vehicle reads the
+    charge points, so one the derivation cannot read fails only a session
+    that needs it; l1 update of a vehicle with no session there succeeds."""
+    chargepoint(tmp_path, capsys, "cp1", HOME, BAD_TARIFFS)
+    v = vehicle(tmp_path, capsys, sid="v1")
+    v.heartbeat(120)
+    assert main(["l1", "update", *v.b]) == 0
+    capsys.readouterr()
+    assert main(["l1", "status", *v.b]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "current"
+    assert main(["derive", "charging", *v.b]) == 0
+
+
+def test_a_session_elsewhere_is_derived_beside_a_chargepoint_it_cannot_read(tmp_path, capsys):
+    chargepoint(tmp_path, capsys, "home", HOME, HOME_TARIFFS, meter=False)
+    chargepoint(tmp_path, capsys, "work", WORK, BAD_TARIFFS, meter=False)
+    v = vehicle(tmp_path, capsys)
+    end = charge(v, 0, 40, 80)
+    v.heartbeat(end + 30)
+    s, = charging.derive_from(tmp_path, V)
+    assert (s.chargepoint, s.tariff_eur_per_kwh) == ("home", 0.30)
+
+
+def test_a_chargepoint_whose_position_it_cannot_read_refuses_every_placed_session(tmp_path, capsys):
+    """Without its position no session can be told to lie outside it."""
+    cfg = {"name": "Work", "latitude": "51.2", "longitude": WORK[1], "radius_m": 50,
+           "meter": None, "tariffs": HOME_TARIFFS}
+    assert main(["l0", "config", "--base", str(tmp_path), "--chargepoint", "work",
+                 "--t", at(-60), "--config", json.dumps(cfg)]) == 0
+    v = vehicle(tmp_path, capsys)
+    end = charge(v, 0, 40, 80)
+    v.heartbeat(end + 30)
+    capsys.readouterr()
+    assert main(["derive", "charging", *v.b]) == 2
+    assert capsys.readouterr().err.strip() == (
+        "vledger: charge point work: latitude is not a number (vledger l0 validate --chargepoint work)")

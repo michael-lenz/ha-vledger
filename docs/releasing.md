@@ -57,7 +57,7 @@ repository, and nothing else.
    checks, then commit, tag and push — the tag is the release:
 
    ```bash
-   python -m pytest -q && ruff check src tests custom_components
+   python -m pytest -q && ruff check src tests custom_components acceptance
    git commit -am "Release 0.2.0" && git push
    git tag -a v0.2.0 -m "vledger 0.2.0"
    git push origin v0.2.0

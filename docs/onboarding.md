@@ -40,7 +40,7 @@ A bare id is read as a record of this register.
 
 ```bash
 .venv/bin/python -m pytest -q                       # never a bare pytest
-.venv/bin/ruff check src tests custom_components
+.venv/bin/ruff check src tests custom_components acceptance
 ```
 
 Both have to be green. The package requires Python 3.13 or newer.
@@ -86,7 +86,7 @@ is marked with a status line under the H1 or with `(planned)`. A change
 maintains every genre it touches and deletes, in the same change, what it
 makes obsolete.
 
-Everything committed is English (ADR-0001). Design discussion may be in
+Everything committed is English (ADR-0069). Design discussion may be in
 German.
 
 ## Releasing
