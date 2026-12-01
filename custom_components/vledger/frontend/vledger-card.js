@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The Vehicle Ledger card (ADR-0039): one vehicle's last trips, its last
-// refuellings and charging sessions (ADR-0058), and receipt entry for the
+// refuellings and charging sessions (ADR-0073), and receipt entry for the
 // energy kinds it has. A hand-written ES module on plain HTMLElement,
 // without a build step (point 3). It reads through
 // vledger.read_events and writes through the receipt actions, and decides
@@ -112,7 +112,7 @@ class VledgerCard extends HTMLElement {
     const trip = Object.values(hass.entities || {}).find(
       (e) => e.platform === M.DOMAIN && e.translation_key === M.ENTITY_KEYS.trip);
     // A card from the picker shows every section, the refuellings and
-    // charging sessions among them (ADR-0058, point 4).
+    // charging sessions among them (ADR-0073, point 4).
     return { device: trip?.device_id ?? "", trips: M.DEFAULT_TRIPS,
       show_energy: true, energy_events: M.DEFAULT_ENERGY_EVENTS };
   }
@@ -280,9 +280,9 @@ class VledgerCard extends HTMLElement {
     this._tripsNode.replaceChildren(h("table", {}, h("thead", {}, head), h("tbody", {}, rows)));
   }
 
-  // The refuellings and charging sessions (ADR-0058, points 2 and 3): the
-  // confirmation with the time, each figure's flag with it, the unit price
-  // and the deviation as titles.
+  // The refuellings and charging sessions (ADR-0073, points 2 and 3): the
+  // confirmation under the time, each figure's flag under it in its cell,
+  // the unit price and the deviation as titles.
   _drawEnergy() {
     if (!this._energyNode || this._energy === null) {
       return;
@@ -306,8 +306,8 @@ class VledgerCard extends HTMLElement {
       h("th", {}, s.column_place),
       h("th", { class: "number" }, s.column_quantity),
       h("th", { class: "number" }, s.column_price));
-    // Four columns and a flag beside each would outgrow a narrow card: here
-    // a flag takes the line below its value.
+    // Four columns and a flag beside each would outgrow a narrow card, so a
+    // flag takes the line below its value (ADR-0073, point 3; ISSUE-0076).
     this._energyNode.replaceChildren(h("table", { class: "energy" }, h("thead", {}, head), h("tbody", {}, rows)));
   }
 
@@ -414,7 +414,7 @@ class VledgerCard extends HTMLElement {
   }
 }
 
-// The card's editor (ADR-0039, point 7; ADR-0041, point 5; ADR-0058,
+// The card's editor (ADR-0039, point 7; ADR-0041, point 5; ADR-0073,
 // point 4): the vehicle, the sections, and each list's length while it is
 // shown, through Home Assistant's own selectors, so no YAML is needed.
 class VledgerCardEditor extends HTMLElement {

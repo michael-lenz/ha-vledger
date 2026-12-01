@@ -59,6 +59,7 @@ from .metrics import (
     energies,
     unit_of,
     value_of,
+    wanted,
 )
 from .receipt_desk import CHARGING, REFUELLING
 
@@ -159,9 +160,12 @@ EVENT_SENSORS: tuple[EventSensorDescription, ...] = (
 
 @dataclass(frozen=True, kw_only=True)
 class ConsumptionSensorDescription(EventSensorDescription):
-    #: The receipt kind whose gate this shares (ADR-0016, point 1): a fuel
-    #: figure for a vehicle with a fuel, a battery figure with a capacity.
+    #: The receipt kind whose gate this shares (ADR-0080, point 1): a fuel
+    #: figure for a vehicle with a fuel, a battery figure with electricity.
     gate: str
+    #: A battery-side figure: shown only where the net battery capacity is
+    #: set as well (ADR-0080, point 2; ADR-0025, point 3).
+    battery: bool = False
     #: The keys of the trip line this figure rests on, shown as attributes.
     attributes: tuple[str, ...]
     #: For a quantity, the rate of the same energy: the quantity is shown
@@ -193,13 +197,14 @@ CONSUMPTION_SENSORS: tuple[ConsumptionSensorDescription, ...] = (
         key="last_trip_electricity_consumption", translation_key="last_trip_electricity_consumption",
         kind=TRIP, gate=CHARGING, device_class=SensorDeviceClass.ENERGY_DISTANCE,
         native_unit_of_measurement=KWH_PER_100KM, suggested_display_precision=1,
-        values=(("battery_kwh_per_100km", "battery_kwh_per_100km_quality"),), attributes=BATTERY_SLICE),
+        values=(("battery_kwh_per_100km", "battery_kwh_per_100km_quality"),), attributes=BATTERY_SLICE,
+        battery=True),
     ConsumptionSensorDescription(
         key="last_trip_battery_energy", translation_key="last_trip_battery_energy",
         kind=TRIP, gate=CHARGING, device_class=SensorDeviceClass.ENERGY,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR, suggested_display_precision=2,
         values=(("battery_consumed_kwh", "battery_consumed_quality"),), attributes=BATTERY_SLICE,
-        with_rate="battery_kwh_per_100km"),
+        with_rate="battery_kwh_per_100km", battery=True),
 )
 
 
@@ -207,10 +212,11 @@ CONSUMPTION_SENSORS: tuple[ConsumptionSensorDescription, ...] = (
 
 def metric_sensors(view: L1View, writer: L1Writer, capture: Capture,
                    currency: str) -> list[SensorEntity]:
-    has = energies(view.kinds)
+    has = energies(view.kinds, view.capacity)
     out: list[SensorEntity] = [PeriodMetricSensor(view, writer, capture, m, period, currency)
-                               for m in METRICS if m.needs in has for period in PERIODS]
-    out += [LifetimeSensor(view, writer, capture, d) for d in LIFETIME_SENSORS if d.needs in has]
+                               for m in METRICS if wanted(m.needs, m.battery, has) for period in PERIODS]
+    out += [LifetimeSensor(view, writer, capture, d) for d in LIFETIME_SENSORS
+            if wanted(d.needs, d.battery, has)]
     return out
 
 
@@ -225,7 +231,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: VledgerConfigEntry,
         entities += [LastEventSensor(view, writer, capture, d)
                      for d in EVENT_SENSORS if d.kind in view.kinds]
         entities += [ConsumptionSensor(view, writer, capture, d)
-                     for d in CONSUMPTION_SENSORS if d.gate in view.receipt_kinds]
+                     for d in CONSUMPTION_SENSORS
+                     if d.gate in view.receipt_kinds and (view.capacity or not d.battery)]
         if view.receipt_kinds:
             entities.append(WaitingSensor(view, writer, capture))
         entities += [KindWaitingSensor(view, writer, capture, kind) for kind in view.receipt_kinds]
@@ -576,6 +583,8 @@ class LifetimeSensorDescription(SensorEntityDescription):
     attributes: tuple[str, ...] = ()
     #: The stock corrections the value rests on (ADR-0047, point 1).
     rests_on: tuple[str, ...] = ()
+    #: A battery-side figure: shown only with the capacity (ADR-0080, point 2).
+    battery: bool = False
 
 
 LIFETIME_SENSORS: tuple[LifetimeSensorDescription, ...] = (
@@ -618,7 +627,7 @@ LIFETIME_SENSORS: tuple[LifetimeSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT, device_class=SensorDeviceClass.ENERGY_DISTANCE,
         native_unit_of_measurement=KWH_PER_100KM, suggested_display_precision=1,
         value="battery_kwh_per_100km", quality="battery_kwh_per_100km_quality", attributes=("soc_corrected",),
-        rests_on=(SOC_STOCK,)),
+        rests_on=(SOC_STOCK,), battery=True),
     LifetimeSensorDescription(
         key="distance_km_total", translation_key="distance_km_total", needs=EVERY,
         state_class=SensorStateClass.TOTAL, device_class=SensorDeviceClass.DISTANCE,
@@ -640,7 +649,7 @@ LIFETIME_SENSORS: tuple[LifetimeSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL, device_class=SensorDeviceClass.ENERGY,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR, suggested_display_precision=2,
         value="battery_kwh", quality="battery_kwh_quality", attributes=("soc_corrected",),
-        rests_on=(SOC_STOCK,)),
+        rests_on=(SOC_STOCK,), battery=True),
 )
 
 

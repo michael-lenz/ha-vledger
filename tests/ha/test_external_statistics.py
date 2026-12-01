@@ -91,10 +91,12 @@ async def test_unchanged_months_are_not_written_again(recorder_mock, hass, vehic
     monkeypatch.setattr(external_statistics, "async_add_external_statistics",
                         lambda hass, meta, rows: written.append(meta["statistic_id"]) or real(hass, meta, rows))
     await _setup(hass, vehicle_entry)
-    # A petrol car: the metrics of every vehicle and of fuel, nothing electric.
+    # Fuel, and electricity from its charging_state role without a capacity:
+    # nothing of the battery side (ADR-0080, point 2).
     assert sorted(written) == sorted(f"vledger:a7c1_{k}" for k in (
         "distance_km", "eur_per_100km", "fuel_purchased_l", "fuel_consumed_l", "fuel_cost_eur",
-        "tank_fills"))
+        "tank_fills", "grid_kwh", "electricity_cost_eur", "grid_kwh_per_100km", "charge_cycles",
+        "fuel_eur_per_100km", "electricity_eur_per_100km"))
     written.clear()
     await vehicle_entry.runtime_data.statistics.async_import()
     assert written == []

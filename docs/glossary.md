@@ -97,10 +97,11 @@ states (`charging`, not charging).
 derivation finds in L0.
 
 **Energy.** What a vehicle runs on: fuel, electricity or both, which
-follows from its parameters — a fuel, a net battery capacity. Each energy
-has its event kind (refuelling, charging session), its receipt and its
-metrics; a vehicle gets the forms, entities and card sections of the
-energies it uses.
+follows from its configuration — a fuel set; a net battery capacity, or a
+state of charge or charging state role. Each energy has its event kind
+(refuelling, charging session), its receipt and its metrics; a vehicle
+gets the forms, entities and card sections of the energies it uses, and
+the battery-side figures only with a net battery capacity.
 
 **Trip.** The span between two standstills, with start and destination,
 zones, distance, waypoints and mean outside temperature.

@@ -42,14 +42,27 @@ REFUELLING, CHARGING = receipts.EVENT_KINDS
 _SENSOR_QUANTITY = {REFUELLING: ("sensor_delta_l", "L"), CHARGING: ("grid_kwh", "kWh")}
 
 
+#: The roles the library detects a charging session from: either gives a
+#: vehicle electricity, a capacity or not (ADR-0080, point 1).
+CHARGING_ROLES = ("soc", "charging_state")
+
+
+def has_capacity(config: dict) -> bool:
+    """Whether the vehicle's net battery capacity is set: what the battery
+    side, beside electricity, also needs (ADR-0080, point 2)."""
+    return (config.get("parameters") or {}).get("battery_net_kwh") is not None
+
+
 def forms_of(config: dict) -> tuple[str, ...]:
-    """The forms a vehicle gets: refuelling with a fuel, charging with a
-    battery (ADR-0015, point 3)."""
-    p = config.get("parameters") or {}
+    """The forms a vehicle gets: refuelling with a fuel, charging with
+    electricity — a net battery capacity set, or a ``soc`` or
+    ``charging_state`` role assigned (ADR-0015, point 3, as ADR-0080,
+    point 1, amends it). Every other gate on the energies reads this."""
     out = []
-    if p.get("fuel"):
+    if (config.get("parameters") or {}).get("fuel"):
         out.append(REFUELLING)
-    if p.get("battery_net_kwh") is not None:
+    roles = config.get("roles") or {}
+    if has_capacity(config) or any(r in roles for r in CHARGING_ROLES):
         out.append(CHARGING)
     return tuple(out)
 

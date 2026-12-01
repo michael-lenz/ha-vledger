@@ -26,7 +26,11 @@ drives and a refuelling, a charge at home and one elsewhere — written with
 ``vledger l0`` as the user guide shows it, derived once without and once
 with receipts; and a second day whose drive, fill and charge each cross a
 capture gap, an orderly ``l0 stop`` and the next ``l0 start``
-(l0-format.md, *Gaps*).
+(l0-format.md, *Gaps*). Every vehicle start carries a snapshot of each
+assigned role as it stands, as l0-format.md's *start* has the integration
+write it, so the fuel level and the SoC are read at capture's start, where
+the day's period lines begin, and the periods are corrected by both stocks
+(l1-format.md, *Periods*: "Without both readings there is no correction").
 
 Every step is the ``vledger`` command run as a program; nothing of
 ``vledger`` is imported."""
@@ -168,27 +172,32 @@ def gapped() -> list[tuple]:
       inside its settle time of 6 minutes;
     - charging at home from 09:00 to 11:00, 40 → 70 %, capture off from
       09:30 to 10:30, longer than T_still;
-    - heartbeats until 16:00."""
+    - heartbeats until 16:00.
+
+    A start's ``attrs`` holds what changed while capture was off, role by
+    role, as (state, hour of the change): the odometer in the drive, the
+    SoC in the charge; every other role held its value through the gap."""
     lines = [
         (1, "odometer", "1000", "km", {}), (1, "position", "home", None, fix(HOME)),
         (1, "fuel_level", "17.0", "L", {}), (1, "fuel_price", "1.859", "EUR/L", {}),
         (1, "soc", "50", "%", {}), (1, "charging_state", "idle", None, {}),
         # A drive with a gap in it.
         (3, "odometer", "1010", "km", {}), (3, "position", "not_home", None, fix((51.05, 7.04))),
-        (3 + 20 / 60, "stop", None, None, None), (3 + 40 / 60, "start", None, None, None),
+        (3 + 20 / 60, "stop", None, None, None),
+        (3 + 40 / 60, "start", None, None, {"odometer": ("1018", 3.5)}),
         (3.75, "odometer", "1025", "km", {}),
         (4, "odometer", "1030", "km", {}), (4, "position", "not_home", None, fix(STATION)),
         (4.5, "fuel_level", "15.0", "L", {}), (4.5, "soc", "40", "%", {}),
         # A fill whose settle time spans a gap.
         (6, "fuel_level", "45.0", "L", {}),
-        (6 + 2 / 60, "stop", None, None, None), (6.5, "start", None, None, None),
+        (6 + 2 / 60, "stop", None, None, None), (6.5, "start", None, None, {}),
         (6.6, "fuel_level", "45.0", "L", {}),
         # Home, and a charge with a gap in it.
         (7, "odometer", "1040", "km", {}), (7, "position", "not_home", None, fix((51.05, 7.04))),
         (8, "odometer", "1050", "km", {}), (8, "position", "home", None, fix(HOME)),
         (9, "charging_state", "charging", None, {}), (9.1, "position", "home", None, fix(HOME)),
         (9.25, "soc", "45", "%", {}),
-        (9.5, "stop", None, None, None), (10.5, "start", None, None, None),
+        (9.5, "stop", None, None, None), (10.5, "start", None, None, {"soc": ("55", 10)}),
         (10.6, "soc", "60", "%", {}),
         (11, "soc", "70", "%", {}), (11, "charging_state", "idle", None, {}),
     ]
@@ -197,18 +206,61 @@ def gapped() -> list[tuple]:
     return sorted(lines, key=lambda x: (x[0], x[1] is not None and x[1] != "start"))
 
 
-def begin(base: Path) -> None:
-    """Both streams' start and configuration, as the integration writes them."""
-    for flag, subject, config in (("--chargepoint", CHARGEPOINT, CHARGEPOINT_CONFIG),
-                                  ("--vehicle", VEHICLE, VEHICLE_CONFIG)):
-        vledger(base, "l0", "start", flag, subject, "--t", at(0), "--homeassistant", "2026.9.4",
-                "--snapshot", "[]")
-        vledger(base, "l0", "config", flag, subject, "--t", at(0), "--config", json.dumps(config))
+def first(lines: list[tuple]) -> dict[str, tuple]:
+    """What every assigned role of the vehicle stands at before ``lines``
+    begin: the value of its first state line, as (state, unit, attrs)."""
+    held: dict[str, tuple] = {}
+    for _hour, role, value, unit, attrs in lines:
+        if role in VEHICLE_CONFIG["roles"] and role not in held:
+            held[role] = (value, unit, attrs)
+    return held
 
 
-def log(base: Path, lines: list[tuple]) -> None:
+def snapshot(held: dict[str, tuple], since: dict[str, str]) -> str:
+    """A start line's snapshot as the integration writes it (l0-format.md,
+    *start*): one entry per assigned role, as it stands, with when its value
+    last changed."""
+    entries = []
+    for role, (value, unit, attrs) in held.items():
+        entry = {"role": role, "entity": VEHICLE_CONFIG["roles"][role]["entity"],
+                 "state": value, "since": since[role]}
+        if unit:
+            entry["unit"] = unit
+        if attrs:
+            entry["attrs"] = attrs
+        entries.append(entry)
+    return json.dumps(entries)
+
+
+def begin(base: Path, lines: list[tuple]) -> dict[str, tuple]:
+    """Both streams' start and configuration, as the integration writes them.
+
+    The vehicle's snapshot holds every assigned role at the value ``lines``
+    first give it, changed at the start: so the fuel level and the SoC are
+    read at capture's start, where every period line of the day begins, and
+    each period can be corrected by both stocks (l1-format.md, *Periods*,
+    "Without both readings there is no correction"). Returns what each role
+    holds, and since when, for the restarts ``log`` writes."""
+    held = first(lines)
+    since = {role: at(0) for role in held}
+    vledger(base, "l0", "start", "--chargepoint", CHARGEPOINT, "--t", at(0),
+            "--homeassistant", "2026.9.4", "--snapshot", "[]")
+    vledger(base, "l0", "config", "--chargepoint", CHARGEPOINT, "--t", at(0),
+            "--config", json.dumps(CHARGEPOINT_CONFIG))
+    vledger(base, "l0", "start", "--vehicle", VEHICLE, "--t", at(0), "--homeassistant", "2026.9.4",
+            "--snapshot", snapshot(held, since))
+    vledger(base, "l0", "config", "--vehicle", VEHICLE, "--t", at(0),
+            "--config", json.dumps(VEHICLE_CONFIG))
+    return {role: (*held[role], since[role]) for role in held}
+
+
+def log(base: Path, lines: list[tuple], held: dict[str, tuple]) -> None:
     """Log ``lines`` as the integration would: a heartbeat of both streams,
-    the vehicle's stop and start markers, its state lines."""
+    the vehicle's stop and start markers, its state lines. A start's
+    snapshot holds every role as it stands (l0-format.md, *start*): what
+    changed while capture was off, since that change, and every other role
+    since its last state line, the value held through the gap."""
+    held = dict(held)
     for hour, role, value, unit, attrs in lines:
         if role is None:
             vledger(base, "l0", "heartbeat", "--vehicle", VEHICLE, "--t", at(hour), "--lines", "0")
@@ -219,9 +271,14 @@ def log(base: Path, lines: list[tuple]) -> None:
             vledger(base, "l0", "stop", "--vehicle", VEHICLE, "--t", at(hour), "--reason", "shutdown")
             continue
         if role == "start":
+            for changed, (state, when) in attrs.items():
+                held[changed] = (state, held[changed][1], held[changed][2], at(when))
             vledger(base, "l0", "start", "--vehicle", VEHICLE, "--t", at(hour),
-                    "--homeassistant", "2026.9.4", "--snapshot", "[]")
+                    "--homeassistant", "2026.9.4", "--snapshot",
+                    snapshot({r: h[:3] for r, h in held.items()},
+                             {r: h[3] for r, h in held.items()}))
             continue
+        held[role] = (value, unit, attrs, at(hour))
         argv = ["l0", "state", "--vehicle", VEHICLE, "--t", at(hour), "--role", role,
                 "--entity", VEHICLE_CONFIG["roles"][role]["entity"], "--state", value]
         if unit:
@@ -263,8 +320,8 @@ def every_line(events: dict[str, list[dict]]) -> list[dict]:
 def unreceipted(tmp_path_factory) -> Path:
     """The day's streams, without a receipt."""
     base = tmp_path_factory.mktemp("unreceipted")
-    begin(base)
-    log(base, scenario())
+    lines = scenario()
+    log(base, lines, begin(base, lines))
     return base
 
 
@@ -281,8 +338,8 @@ def receipted(unreceipted: Path, tmp_path_factory) -> Path:
 def gaps(tmp_path_factory) -> Path:
     """The day whose drive, fill and charge cross capture gaps."""
     base = tmp_path_factory.mktemp("gaps")
-    begin(base)
-    log(base, gapped())
+    lines = gapped()
+    log(base, lines, begin(base, lines))
     return base
 
 
