@@ -509,7 +509,8 @@ actions:
 ```
 
 Only what is new fires. A rebuild of L1 — at startup after an update, or
-after a changed configuration, a receipt or `vledger.recompute` — fires
+after a changed configuration, a receipt, `vledger.recompute` or an upload
+a per-cycle vehicle's cloud held back past its trip — fires
 nothing, since it re-derives what was already reported, and a receipt that
 confirms a candidate changes that event rather than making a new one. An
 event completed while Home Assistant was down fires at the next start. One
