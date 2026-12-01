@@ -314,8 +314,11 @@ and L1.
 
 `vledger l1 update` (`l1.incremental`) is that run, and it answers with
 the events **new to L1**: those whose kind and `start` L1 did not hold
-before. When the run has to rebuild instead — a rebuild was due, or a new
-event lies near enough to a receipt to change a match — the answer is
+before. When the run has to rebuild instead — a rebuild was due, a new
+event lies near enough to a receipt to change a match, or, on a per-cycle
+vehicle, a movement sample that came after L0 was last read joins the
+arrival of the last trip L1 holds, no departure marker lying between
+(ADR-0077, point 3) — the answer is
 still only what is new, not every line that differs: an event a receipt
 confirmed keeps its `start` and is changed, not new. This is what Home
 Assistant announces (ADR-0020); a rebuild the writer runs on its own
