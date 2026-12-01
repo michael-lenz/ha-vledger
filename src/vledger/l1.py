@@ -41,6 +41,14 @@ DERIVATIONS: dict[str, Callable[[Path, Subject, str | None], list[dict]]] = {}
 #: DERIVATIONS.
 PENDING: dict[str, Callable[[Path, Subject, str | None], list[dict]]] = {}
 
+#: Per kind, whether L0 holds something new that belongs to an event L1
+#: already holds, so that appending alone would no longer write what a
+#: batch run writes (ADR-0077, point 3): a function of (base, subject,
+#: cursor, read_from) — the kind's cursor and how far L0 had been read
+#: when L1 was last written. Filled by the same modules that fill
+#: DERIVATIONS.
+STALE: dict[str, Callable[[Path, Subject, str, str], bool]] = {}
+
 #: The periods (ADR-0014, point 6): a function of (base, subject, events by
 #: kind) returning every line of periods.jsonl. Not an event kind — no
 #: cursor, no append — so it is called last, by both writers, rather than
@@ -425,14 +433,20 @@ def incremental(base: Path, subject: Subject) -> dict[str, list[dict]]:
     (ADR-0009, 3). Returns the events new to L1, per kind: those whose
     kind and ``start`` it did not hold before. After a fallback to a
     rebuild that is not every line that differs — an event a receipt
-    has since confirmed is changed, not new (ADR-0020, point 2)."""
+    has since confirmed is changed, not new (ADR-0020, point 2). It
+    falls back to one too when a late report belongs to an event L1
+    already holds (:data:`STALE`, ADR-0077, point 3)."""
     if rebuild_due(base, subject):
         return _rebuild_and_diff(base, subject)
     manifest = read_manifest(base, subject) or {}
     through = dict(manifest.get("through") or {})
+    read_from = manifest.get("l0_through")
     found: dict[str, list[dict]] = {}
     for kind in (k for k in kinds(base, subject) if k in DERIVATIONS):
         cursor = through.get(kind)
+        stale = STALE.get(kind)
+        if stale and cursor and read_from and stale(base, subject, cursor, read_from):
+            return _rebuild_and_diff(base, subject)
         found[kind] = [e for e in detected(base, subject, kind, cursor)
                        if cursor is None or clock.parse(e["start"]) > clock.parse(cursor)]
         if _receipts_stale(base, subject, kind, found[kind], cursor):
