@@ -55,18 +55,25 @@ def _state(hass, entity_id):
     return state
 
 
-async def test_which_entities_a_vehicle_gets(hass, vehicle_entry, phev_entry, chargepoint_entry):
-    await _setup(hass, vehicle_entry, phev_entry, chargepoint_entry)
+async def test_which_entities_a_vehicle_gets(hass, vehicle_entry, phev_entry, chargepoint_entry,
+                                             petrol_entry):
+    await _setup(hass, vehicle_entry, phev_entry, chargepoint_entry, petrol_entry)
     ids = set(hass.states.async_entity_ids("sensor"))
     event_sensors = {"last_trip", "last_refuelling", "last_charging_session", "waiting_for_a_receipt",
                      "refuellings_waiting_for_a_receipt", "charging_sessions_waiting_for_a_receipt",
                      "last_trip_fuel_per_100_km", "last_trip_fuel_consumed",
                      "last_trip_battery_energy_per_100_km", "last_trip_battery_energy"}
-    # Petrol only: no charging session and no battery energy to show.
+    # Petrol, no soc or charging_state role, no capacity: no charging
+    # session and no battery energy to show (ADR-0080, point 1).
+    assert {i for i in ids if i.removeprefix("sensor.polo_") in event_sensors} == {
+        "sensor.polo_last_trip", "sensor.polo_last_refuelling", "sensor.polo_waiting_for_a_receipt",
+        "sensor.polo_refuellings_waiting_for_a_receipt",
+        "sensor.polo_last_trip_fuel_per_100_km", "sensor.polo_last_trip_fuel_consumed"}
+    # A charging_state role without a capacity: the charging session and
+    # what waits for its receipt, but no battery energy (point 2).
     assert {i for i in ids if i.removeprefix("sensor.volvo_") in event_sensors} == {
-        "sensor.volvo_last_trip", "sensor.volvo_last_refuelling", "sensor.volvo_waiting_for_a_receipt",
-        "sensor.volvo_refuellings_waiting_for_a_receipt",
-        "sensor.volvo_last_trip_fuel_per_100_km", "sensor.volvo_last_trip_fuel_consumed"}
+        f"sensor.volvo_{k}" for k in event_sensors
+        if k not in ("last_trip_battery_energy_per_100_km", "last_trip_battery_energy")}
     assert {i for i in ids if i.removeprefix("sensor.golf_") in event_sensors} == {
         f"sensor.golf_{k}" for k in event_sensors}
     assert not [i for i in ids if i.removeprefix("sensor.home_") in event_sensors]
@@ -110,7 +117,7 @@ async def test_the_last_refuelling_follows_its_receipt(hass, vehicle_entry, tmp_
     assert waiting.state == "2" and waiting.attributes["state_class"] == "measurement"
     assert waiting.attributes["refuelling_unconfirmed"] == 2
     assert waiting.attributes["refuelling_ambiguous"] == 0
-    assert "charging_unconfirmed" not in waiting.attributes      # a petrol car
+    assert waiting.attributes["charging_unconfirmed"] == 0     # its charging_state role (ADR-0080)
     kind = _state(hass, "sensor.volvo_refuellings_waiting_for_a_receipt")
     assert kind.state == "2" and kind.attributes["state_class"] == "measurement"
     assert kind.attributes["unconfirmed"] == 2 and kind.attributes["ambiguous"] == 0

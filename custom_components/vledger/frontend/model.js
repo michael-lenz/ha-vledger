@@ -37,7 +37,7 @@ export function tripCount(config) {
   return listLength(config?.trips, DEFAULT_TRIPS);
 }
 
-// The refuellings and charging sessions in their list (ADR-0058, point 4).
+// The refuellings and charging sessions in their list (ADR-0073, point 4).
 export function energyCount(config) {
   return listLength(config?.energy_events, DEFAULT_ENERGY_EVENTS);
 }
@@ -47,7 +47,7 @@ export function energyCount(config) {
 // stays limited to the kinds the vehicle has. The list of refuellings and
 // charging sessions is off unless `show_energy` is true, so an existing
 // configuration renders as before, and lists the kinds the vehicle has
-// (ADR-0058, points 1 and 4). What is not drawn is not read.
+// (ADR-0073, points 1 and 4). What is not drawn is not read.
 export function sections(config, kinds) {
   const on = (name) => config?.[`show_${name}`] !== false;
   const shown = {
@@ -323,7 +323,7 @@ function tripCost(line, ctx) {
   };
 }
 
-// --- the refuellings and charging sessions (ADR-0058) ----------------------
+// --- the refuellings and charging sessions (ADR-0073) ----------------------
 
 // The list's heading: the kinds the vehicle has.
 export function energyHeading(kinds, strings) {
@@ -332,7 +332,7 @@ export function energyHeading(kinds, strings) {
 
 // The answers of vledger.read_events per kind, as one list: newest first,
 // the newest `n` of them, each line with the kind it was read as — the
-// action's lines do not carry it (ADR-0058, point 1).
+// action's lines do not carry it (ADR-0073, point 1).
 export function energyEvents(answers, n) {
   return Object.entries(answers)
     .flatMap(([kind, lines]) => (lines || []).map((line) => ({ kind, line })))
@@ -342,7 +342,7 @@ export function energyEvents(answers, n) {
 
 // An event's confirmation beside its time, translated as L1 holds it; a
 // receipt is left to the numbers' flags. Whether an event waits is the
-// library's (l1.is_waiting), and nothing here decides it (ADR-0058, point 3).
+// library's (l1.is_waiting), and nothing here decides it (ADR-0073, point 3).
 export function confirmationFlag(confirmation, strings) {
   if (!confirmation || confirmation === "receipt") {
     return null;
@@ -352,7 +352,7 @@ export function confirmationFlag(confirmation, strings) {
 
 // Where an event was: the name the ledger gives the place — a refuelling's
 // zone, a session's charge point (FAH-07) — and where it gives none, the
-// receipt's place as typed (ADR-0058, point 2).
+// receipt's place as typed (ADR-0073, point 2).
 function energyPlace(kind, line, strings) {
   const named = kind === "refuelling"
     ? (line.zone && line.zone !== "not_home" ? line.zone : null)
@@ -378,7 +378,7 @@ function unitPrice(value, ctx) {
 }
 
 // One refuelling or charging session of vledger.read_events, as the list
-// shows it (ADR-0058, points 2 and 3): every figure an L1 key with L1's
+// shows it (ADR-0073, points 2 and 3): every figure an L1 key with L1's
 // quality beside it. A refuelling's litres are its receipt's where one
 // carries them, else the sensor's (BEL-07); a session's energy and cost
 // already are the receipt's where it has one.

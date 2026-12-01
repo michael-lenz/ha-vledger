@@ -40,6 +40,8 @@ def _frontend(request):
 
 @pytest.fixture
 def vehicle_entry(tmp_path):
+    """A petrol car with a ``charging_state`` role and no net battery
+    capacity: fuel, and electricity without the battery side (ADR-0080)."""
     options = vconfig.vehicle(
         "Volvo",
         {"odometer": {"entity": "sensor.volvo_odometer"},
@@ -63,6 +65,19 @@ def phev_entry(tmp_path):
     options[OPT_BASE_PATH] = str(tmp_path)
     return MockConfigEntry(domain=DOMAIN, title="Golf", unique_id="b8d2",
                            data={DATA_KIND: "vehicle", DATA_SUBJECT: "b8d2"}, options=options)
+
+
+@pytest.fixture
+def petrol_entry(tmp_path):
+    """A vehicle with a fuel, no net battery capacity and neither a ``soc``
+    nor a ``charging_state`` role: no electricity (ADR-0080, point 1)."""
+    options = vconfig.vehicle(
+        "Polo", {"odometer": {"entity": "sensor.polo_odometer"},
+                 "plug_state": {"entity": "binary_sensor.polo_plug"}},
+        {"fuel": "petrol", "tank_capacity_l": 45})
+    options[OPT_BASE_PATH] = str(tmp_path)
+    return MockConfigEntry(domain=DOMAIN, title="Polo", unique_id="d4f5",
+                           data={DATA_KIND: "vehicle", DATA_SUBJECT: "d4f5"}, options=options)
 
 
 @pytest.fixture
