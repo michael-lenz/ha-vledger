@@ -45,6 +45,28 @@ A bare id is read as a record of this register.
 
 Both have to be green. The package requires Python 3.13 or newer.
 
+They are run as written, and the environment they run in is part of
+them; a run that leaves any of this out reports on another suite:
+
+- **The package installed, not put on a path.** `pip install -e` into
+  the venv is what makes `vledger` importable in the acceptance tests'
+  own processes and gives it the distribution metadata that
+  `acceptance/test_req_0003_library_alone.py` reads. `PYTHONPATH=src`
+  without the install leaves that test red (ISSUE-0151, ISSUE-0152).
+- **The `ha` extra installed.** Without it `tests/ha` and the acceptance
+  tests of Home Assistant are skipped rather than failed, and the run is
+  green over tests it never ran (ISSUE-0122); the summary line's
+  `skipped` count says how many.
+- **A plain venv**, made as developing.md makes it, without
+  `--system-site-packages`: that option lets the interpreter's own
+  packages in beside the venv's, and a run then passes that a clean one
+  fails.
+- **pytest's options left as they are.** `testpaths` in `pyproject.toml`
+  collects `tests` and `acceptance` both, so the one run is the whole
+  suite, and a second run of `acceptance` only repeats part of it.
+  Leaving out a built-in plugin, as `-p no:logging` does, breaks the
+  tests that use `caplog`, such as `tests/ha/test_announce.py`.
+
 ## Acceptance tests
 
 A role text written for autofac itself, such as the examiner's or the
