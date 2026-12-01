@@ -151,6 +151,34 @@ and the exports — also carries its cost, computed then and never stored
 | `electricity_cost_eur`, `electricity_cost_eur_quality` | the battery's energy at the last priced charging session's price before the start, `estimated` at best |
 | `cost_eur`, `cost_eur_quality` | their sum, as good as the weaker |
 
+## Refuellings
+
+A line of `refuellings.jsonl` carries, beside the envelope (`kind`
+`refuelling`, `subject`, `start`, `end`, `quality`, `version`), these
+keys. Its `quality` is `measured` for a candidate the fuel level showed,
+`incomplete` for one a capture gap crosses
+([user guide](user-guide.md#the-derivations-vledger-derive)), and
+`receipt` for a receipt that met no candidate, an event of its own whose
+detection keys are absent. A value that cannot be read is `null`.
+
+| key | what |
+|---|---|
+| `position` | the fix where the vehicle stood: `t`, `latitude`, `longitude`, and `accuracy_m` where known |
+| `zone` | the Home Assistant zone of that fix |
+| `level_before_l`, `level_after_l` | the fuel level before the first rise, and once T_settle has elapsed after the last; the level after is `null` where a capture gap crosses the settle time |
+| `settled_at` | the time of the reading after |
+| `sensor_delta_l` | the litres the level rose by, between the two readings |
+| `sensor_delta_15c_l` | the same at 15 °C, with an outside temperature role assigned |
+| `sensor_delta_quality` | the quality of both deltas: `estimated`, always |
+| `price_suggestion` | the fuel price role's value at `start`, with that role assigned |
+| `flap_opened_at` | the fuel flap's opening within the candidate, which dates a rise across a stop to the pump |
+
+The keys a receipt adds, and the sensor values it leaves beside its own,
+are those of [Receipts in events](#receipts-in-events): `receipt`,
+`confirmation` and `contenders`; with a receipt `quantity_l`,
+`quantity_quality`, `price`, `unit_price`, `price_quality`, `full`,
+`place`, `fuel`, `note`, `deviation_pct` and `implausible`.
+
 ## Periods
 
 `periods.jsonl` is the current answer, not a log: one line per calendar
