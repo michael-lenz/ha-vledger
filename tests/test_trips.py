@@ -12,7 +12,7 @@ from itertools import pairwise
 
 import pytest
 
-from vledger import clock, export, geo, series, trips, units
+from vledger import clock, export, geo, l1, series, trips, units
 from vledger.cli import main
 from vledger.layout import Subject
 
@@ -707,6 +707,127 @@ def test_a_per_cycle_trip_whose_upload_never_came_has_no_measured_distance(tmp_p
     assert abs(second.distance_km - geo.distance_km(*STOP, *HOME)) < 0.01
 
 
+def held_back(b):
+    """ISSUE-0105's stream: trip 1 with its upload, trip 2 without one — the
+    car's cloud held back the evening stop's odometer."""
+    b.heartbeat(0)
+    b.state(5, "lock", "unlocked", before=4).state(6, "engine", "on", before=4)
+    b.state(40, "engine", "off", before=38)
+    upload(b, 40, 20.0, 1020)
+    b.fix(40, *STOP)
+    b.heartbeat(100)
+    b.state(250, "lock", "unlocked", before=249).state(251, "engine", "on", before=249)
+    b.fix(290, *HOME, zone="home")
+    b.state(291, "engine", "off", before=289)
+    b.heartbeat(360)
+    return b
+
+
+def test_a_late_upload_before_the_next_departure_makes_the_rebuild_due_on_the_live_path(tmp_path, capsys):
+    """ADR-0077, point 3 (ISSUE-0105, variant A): the odometer of trip 2's
+    stop arrives seven hours late, before any departure. The live path had
+    written trip 2 as the fixes' chord; the late sample joins its arrival,
+    so the run rebuilds, and L1 holds what one rebuild writes: 40 km,
+    measured, by the odometer."""
+    from test_fixtures import replay
+    b = held_back(cycle_builder(tmp_path / "stream", capsys))
+    b.state(710, "odometer", 1060, "km", before=40)
+    b.heartbeat(720)
+    _, second = trips.derive_from(tmp_path / "stream", V, completed_only=True)
+    assert (second.distance_km, second.distance_quality, second.distance_source) == (40, "measured", "odometer")
+    replay(tmp_path / "stream", tmp_path / "replay")
+    live = tmp_path / "replay" / V.id / "live"
+    lines = list(l1.read(live, V, "trip"))
+    assert [(x["distance_km"], x["distance_source"]) for x in lines] == [(20, "odometer"), (40, "odometer")]
+
+
+def test_a_late_upload_after_the_next_departure_rebuilds_nothing(tmp_path, capsys):
+    """ADR-0077, point 3: a sample after a departure is the next leg's, not
+    the last trip's arrival — appending alone still writes what a rebuild
+    writes, and the run does not rebuild."""
+    b = held_back(cycle_builder(tmp_path, capsys))
+    l1.incremental(tmp_path, V)
+    b.state(700, "lock", "unlocked", before=699).state(701, "engine", "on", before=699)
+    b.heartbeat(705)
+    l1.incremental(tmp_path, V)
+    assert trips.late_at_arrival(tmp_path, V, at(290), at(360)) is False
+    b.state(740, "trip_distance", 25.0, "km", before=738)
+    assert trips.late_at_arrival(tmp_path, V, at(290), at(705)) is False
+    # Before the departure, the same sample would have been the arrival's.
+    b2 = held_back(cycle_builder(tmp_path / "before", capsys))
+    b2.state(700, "odometer", 1060, "km", before=40)
+    assert trips.late_at_arrival(tmp_path / "before", V, at(290), at(360)) is True
+    # One already read when the trip was written is no late one.
+    assert trips.late_at_arrival(tmp_path / "before", V, at(290), at(700)) is False
+
+
+def test_an_odometer_that_reports_only_at_the_next_stop_is_not_the_next_trips_measure(tmp_path, capsys):
+    """ADR-0077, point 2 (ISSUE-0105, variant B): the next odometer value
+    comes only with trip 3's upload. Its sample before trip 3 is the one
+    trip 1's arrival holds, older than trip 2's arrival: the odometer's
+    50 km span trip 2 too, so trip 3 reads the monotone counter's 10 km,
+    and trip 2 keeps its chord — on the live path as in a rebuild."""
+    from test_fixtures import replay
+    b = held_back(cycle_builder(tmp_path / "stream", capsys))
+    b.state(600, "lock", "unlocked", before=599).state(601, "engine", "on", before=599)
+    b.state(601, "trip_distance", 0.0, "km", before=40)     # reset at the departure
+    b.state(640, "engine", "off", before=638)
+    upload(b, 640, 10.0, 1070)
+    b.fix(640, *STOP)
+    b.heartbeat(720)
+    first, second, third = trips.derive_from(tmp_path / "stream", V, completed_only=True)
+    assert (first.distance_km, first.distance_source) == (20, "odometer")
+    assert (second.distance_quality, second.distance_source) == ("estimated", "waypoints")
+    assert (third.distance_km, third.distance_quality, third.distance_source) == (10, "measured", "trip_counter")
+    # Read from the cursor, as the live path reads it.
+    [again] = trips.derive_from(tmp_path / "stream", V, since=second.end, completed_only=True)
+    assert (again.distance_km, again.distance_source) == (10, "trip_counter")
+    replay(tmp_path / "stream", tmp_path / "replay")
+
+
+def test_without_a_counter_an_odometer_spanning_a_trip_gives_the_waypoints(tmp_path, capsys):
+    """ADR-0077, point 2: passed over, the odometer leaves the counter alone,
+    else the waypoints, estimated."""
+    b = held_back(cycle_builder(tmp_path, capsys))
+    b.state(600, "lock", "unlocked", before=599).state(601, "engine", "on", before=599)
+    b.state(640, "engine", "off", before=638)
+    b.state(640, "odometer", 1070, "km", before=638)
+    b.fix(640, *STOP)
+    b.heartbeat(720)
+    third = trips.derive_from(tmp_path, V, completed_only=True)[-1]
+    assert (third.distance_quality, third.distance_source) == ("estimated", "waypoints")
+    assert abs(third.distance_km - geo.distance_km(*HOME, *STOP)) < 0.01
+
+
+def test_an_odometer_sample_the_previous_arrival_holds_is_the_trips_own(tmp_path, capsys):
+    """ADR-0077, point 2: the odometer polled a moment before the fix that
+    opens the arrival belongs to that arrival — the next trip's odometer
+    reads from it, as ADR-0055 reads it."""
+    b = cycle_builder(tmp_path, capsys)
+    b.heartbeat(0)
+    b.state(3, "trip_distance", 0.0, "km", before=1)        # the counter polls fastest
+    b.state(5, "lock", "unlocked", before=4).state(6, "engine", "on", before=4)
+    b.state(7, "lock", "locked", before=5)
+    b.state(39.9, "odometer", 1020, "km", before=-60)     # the slow poll, a moment early
+    b.state(39.95, "lock", "unlocked", before=39)           # getting out, within the exit window
+    b.state(40, "trip_distance", 20.0, "km", before=38)
+    b.fix(40, *STOP)
+    b.state(41, "engine", "off", before=39)
+    b.heartbeat(100)
+    b.state(250, "lock", "unlocked", before=249).state(251, "engine", "on", before=249)
+    b.state(251, "trip_distance", 0.0, "km", before=40)
+    b.state(290, "trip_distance", 15.0, "km", before=288)
+    b.state(290, "odometer", 1050, "km", before=288)
+    b.fix(290, *HOME, zone="home")
+    b.state(291, "engine", "off", before=289)
+    b.heartbeat(360)
+    first, second = trips.derive_from(tmp_path, V, completed_only=True)
+    assert first.end == at(40)
+    assert (second.distance_km, second.distance_source) == (30, "odometer")
+    [again] = trips.derive_from(tmp_path, V, since=first.end, completed_only=True)
+    assert (again.distance_km, again.distance_source) == (30, "odometer")
+
+
 def test_a_drive_under_way_has_begun_at_its_departure_once_the_vehicle_runs(tmp_path, capsys):
     """ADR-0048, point 1: a departure with the engine running or the car in
     use is a drive under way; an unlock alone is a door."""
@@ -777,6 +898,7 @@ def test_an_unlock_without_a_sign_of_driving_was_a_door(tmp_path, capsys):
     its own unlock, not at this one."""
     b = cycle_builder(tmp_path, capsys)
     b.heartbeat(0)
+    b.state(3, "trip_distance", 0.0, "km", before=1)        # the counter polls fastest
     b.state(5, "lock", "unlocked", before=4).state(6, "engine", "on", before=4)
     b.state(7, "lock", "locked", before=5)                   # locks itself on driving off
     b.state(40, "engine", "off", before=38)
@@ -802,6 +924,7 @@ def test_an_unlock_the_engine_follows_is_a_departure(tmp_path, capsys):
     the legs are one trip, as ADR-0024 reads them."""
     b = cycle_builder(tmp_path, capsys)
     b.heartbeat(0)
+    b.state(3, "trip_distance", 0.0, "km", before=1)        # the counter polls fastest
     b.state(5, "lock", "unlocked", before=4).state(6, "engine", "on", before=4)
     b.state(7, "lock", "locked", before=5)
     b.state(40, "engine", "off", before=38)
