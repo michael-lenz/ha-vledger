@@ -35,7 +35,8 @@ from .capture import Capture
 from .const import DOMAIN
 from .l1view import kinds_of
 from .l1writer import L1Writer
-from .metrics import METRICS, SUM, Metric, energies, unit_of, value_of
+from .metrics import METRICS, SUM, Metric, energies, unit_of, value_of, wanted
+from .receipt_desk import has_capacity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -85,8 +86,8 @@ class MonthlyStatistics:
         self.base = capture.base
         self.vehicle = capture.config.get("name") or capture.subject.id
         self._writer = writer
-        has = energies(kinds_of(capture.config))
-        self.metrics = tuple(m for m in METRICS if m.needs in has)
+        has = energies(kinds_of(capture.config), has_capacity(capture.config))
+        self.metrics = tuple(m for m in METRICS if wanted(m.needs, m.battery, has))
         #: The hash of the month lines last imported (point 3).
         self._imported: str | None = None
         self._lock = asyncio.Lock()
