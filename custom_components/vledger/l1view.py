@@ -23,7 +23,7 @@ from vledger import l1, receipts
 
 from .capture import Capture
 from .l1writer import L1Writer
-from .receipt_desk import forms_of
+from .receipt_desk import forms_of, has_capacity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -41,7 +41,7 @@ POSITIONS = frozenset({"start_position", "end_position", "position"})
 
 def kinds_of(config: dict) -> tuple[str, ...]:
     """The event kinds a vehicle shows: trips always, refuellings and
-    charging sessions as the receipt forms gate them (ADR-0016, point 1)."""
+    charging sessions as the receipt forms gate them (ADR-0080, point 1)."""
     return (TRIP, *forms_of(config))
 
 
@@ -52,6 +52,8 @@ class L1View:
         self.base = capture.base
         self._writer = writer
         self.kinds = kinds_of(capture.config)
+        #: Whether the battery side is shown beside electricity (ADR-0080, point 2).
+        self.capacity = has_capacity(capture.config)
         #: Per kind, the last completed event, or None.
         self.last: dict[str, dict | None] = dict.fromkeys(self.kinds)
         #: Per kind that takes a receipt, the count per waiting confirmation.

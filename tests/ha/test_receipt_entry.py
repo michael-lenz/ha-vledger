@@ -139,14 +139,18 @@ async def _press(hass, entity_id):
     await hass.services.async_call("button", "press", {"entity_id": entity_id}, blocking=True)
 
 
-async def test_the_forms_follow_the_parameters(hass, vehicle_entry, phev_entry, chargepoint_entry):
-    await _setup(hass, vehicle_entry, phev_entry, chargepoint_entry)
+async def test_the_forms_follow_the_parameters(hass, vehicle_entry, phev_entry, chargepoint_entry,
+                                               petrol_entry):
+    await _setup(hass, vehicle_entry, phev_entry, chargepoint_entry, petrol_entry)
     ids = hass.states.async_entity_ids()
     # The form's entities, not the sensors counting what waits for a receipt.
     volvo = [i for i in ids if ("volvo_refuelling" in i or "volvo_charging_receipt" in i
                                 or "volvo_enter" in i) and not i.startswith("sensor.")]
     golf = [i for i in ids if "golf_" in i and "receipt" in i and not i.startswith("sensor.")]
-    assert len(volvo) == 9                         # petrol only: the refuelling form
+    polo = [i for i in ids if ("polo_refuelling" in i or "polo_charging_receipt" in i
+                               or "polo_enter" in i) and not i.startswith("sensor.")]
+    assert len(polo) == 9                          # petrol only: the refuelling form
+    assert len(volvo) == 16                        # a charging_state role, no capacity: both (ADR-0080)
     assert len(golf) == 16                         # a plug-in hybrid: both forms
     assert not [i for i in ids if "home_" in i and "receipt" in i]
     assert hass.states.get("switch.golf_refuelling_receipt_full_tank").state == "on"
