@@ -66,6 +66,25 @@ them; a run that leaves any of this out reports on another suite:
   suite, and a second run of `acceptance` only repeats part of it.
   Leaving out a built-in plugin, as `-p no:logging` does, breaks the
   tests that use `caplog`, such as `tests/ha/test_announce.py`.
+- **The venv made in the checkout.** `.venv` is not committed, so a
+  fresh checkout has none, a reviewer's or verifier's included: it is
+  made there as developing.md makes it before the commands run, and the
+  commands are never pointed at another Python instead.
+- **The venv's own ruff**, the one the `dev` extra installs. A ruff of
+  another version, such as one installed beside the system Python, may
+  apply other rules and report what the project's does not
+  (ISSUE-0195).
+- **No `src/vledger.egg-info` mistaken for an install.** `pip install
+  -e` writes that directory into the checkout; Git ignores it, and a
+  later run with `PYTHONPATH=src` outside the venv finds the metadata in
+  it and passes `acceptance/test_req_0003_library_alone.py`
+  in a Python the package was never installed in. Only a run in the venv says what the checks say.
+
+The whole suite is slow: under a 4-CPU quota one run has taken from
+about 9 to 47 minutes, most of it in the Home Assistant tests' set-up
+(ISSUE-0201). Expect a run to outlast a command that waits in the
+foreground; start it so that its output is written to a file, and read
+the summary line there once it ends.
 
 ## Acceptance tests
 
