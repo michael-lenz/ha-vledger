@@ -146,7 +146,7 @@ sensor pair), and `in_use`; markers `ignition`, `plug_state`,
    the previous trip's end and this trip's last movement, a window the
    live path and a rebuild see alike. The late value still counts: the
    distance, the waypoints and the deltas read up to it.
-4. **Distance** (FAH-04 as ADR-0055 reads it), the first that works: the
+4. **Distance** (FAH-04 as ADR-0077 reads it), the first that works: the
    trip counter's difference where the counter only rose over the trip
    and lies within one odometer step — the place of the odometer's
    finest decimal, 1 km on one that reports whole kilometres — of the
@@ -158,7 +158,15 @@ sensor pair), and `in_use`; markers `ignition`, `plug_state`,
    unless a gap lies between them; the value at the end is a sample at or
    after the trip's start, so a trip the odometer reported nothing for — a
    per-cycle upload that never came — takes the next source, never a
-   measured zero (ISSUE-0104).
+   measured zero (ISSUE-0104). On a per-cycle vehicle the odometer counts
+   — in the comparison and as a source of its own — only where its
+   sample before the trip is no older than the previous trip's last
+   arrival: a sample that arrival holds, or a later one (ADR-0077,
+   point 2). An older one means the odometer reported nothing for a trip
+   in between, and its difference spans that trip too; the order then
+   goes on as though there were no odometer — the monotone counter
+   alone, else the waypoints. The first trip of a stream is read as
+   before.
 5. **The rest.** Waypoints are the fix before it moved, then every fix
    inside the trip; start and end position and zone are the first and
    last of them. `outside_temperature_c` is the mean of the samples
@@ -223,7 +231,14 @@ driving cycle, at the stop, and is read as legs instead of steps 2 and 3:
    departure opens an arrival. The arrival's time is its fastest event,
    its values are read up to its last. Trips are read one after another,
    each from the previous one's end — the live path's cursor — so a late
-   report after a trip's end belongs to it and opens nothing.
+   report after a trip's end belongs to it and opens nothing. One that
+   comes after the live path wrote the trip — an upload held back for
+   hours, before the next departure — makes the live path rebuild L1, so
+   that the trip reads it as a rebuild does (ADR-0077, point 3;
+   [l1-format.md](l1-format.md#the-cursor)). A sample the arrival holds
+   may precede its fastest event in the same upload: no departure marker
+   lies between them, an unlock within `exit_window_s` — getting out —
+   aside.
 2. **Departure markers.** The lock turning `unlocked`, the engine
    `running`, the ignition `on`, the plug `unplugged`, and the trip
    counter going down. An unlock within `exit_window_s` (300 s) of an
@@ -271,6 +286,11 @@ driving cycle, at the stop, and is read as legs instead of steps 2 and 3:
   from before it.
 - Without an odometer or trip counter, the distance is the chord between
   fixes and is short on every curve.
+- On a per-cycle vehicle whose odometer reported nothing for a trip, the
+  kilometres of that trip are in no trip's distance: it shows the chord
+  between its fixes, `estimated`, and the next trip reads the trip
+  counter, since the odometer's difference spans both (ADR-0077). The
+  trips' sum then falls short of the odometer by the difference.
 - A trip computer reset by the driver in the middle of a trip, on a
   vehicle that samples while driving, loses what was burnt before the
   reset; on a per-cycle vehicle resets come with departures and lose

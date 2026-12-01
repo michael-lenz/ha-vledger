@@ -509,7 +509,8 @@ actions:
 ```
 
 Only what is new fires. A rebuild of L1 — at startup after an update, or
-after a changed configuration, a receipt or `vledger.recompute` — fires
+after a changed configuration, a receipt, `vledger.recompute` or an upload
+a per-cycle vehicle's cloud held back past its trip — fires
 nothing, since it re-derives what was already reported, and a receipt that
 confirms a candidate changes that event rather than making a new one. An
 event completed while Home Assistant was down fires at the next start. One
@@ -796,11 +797,12 @@ refuelling threshold (3 L) between two samples while the odometer stood
 largest rise your level sensor shows without a refuelling, 5 L for a
 sensor that errs by 3, or every slosh becomes a candidate; a pump the sensor sees in
 several steps is one candidate, from `start`, the first sample that rose,
-to `end`, the last. It carries the position and zone where the vehicle
+to `end`, the last. It carries the `position` and `zone` where the vehicle
 stood, `level_before_l`, `level_after_l` read once T_settle (6 min) has
 passed after `end` together with `settled_at`, the time of that reading,
-the `sensor_delta_l` between the two — always `estimated`, the receipt
-says what was bought — beside it `sensor_delta_15c_l`, the same at 15 °C
+the `sensor_delta_l` between the two — always `estimated`, as
+`sensor_delta_quality` says, the receipt says what was bought — beside it
+`sensor_delta_15c_l`, the same at 15 °C
 when an outside temperature role is assigned, and, with a fuel price role assigned, its value at
 `start` as `price_suggestion`. No fuel flap is needed. A rise across a
 drive counts as well when the vehicle stopped and started again in
@@ -813,6 +815,7 @@ settling is printed with `level_after_l` empty and not yet written to L1;
 one whose settle time spans a capture gap is `incomplete`, without a level
 after. A fuel level in % is converted with the tank capacity; without
 one, nothing is detected, and the verb says why on stderr.
+[l1-format.md](l1-format.md#refuellings) names every key of a refuelling.
 
 A charging session runs from the charging state turning to `charging`
 until it turns to anything else; `unavailable` and `unknown` hold, so a
