@@ -175,7 +175,7 @@ test("the sections: every option on unless set false, and none can add a kind th
 
 test("the list of refuellings and charging sessions is off unless chosen, and lists the kinds the vehicle has", () => {
   const both = ["refuelling", "charging"];
-  // Off when missing, so an existing configuration renders as before (ADR-0058, point 4).
+  // Off when missing, so an existing configuration renders as before (ADR-0073, point 4).
   assert.deepEqual(M.sections({ show_energy: "yes" }, both).energy, []);
   assert.deepEqual(M.sections({ show_energy: false }, both).energy, []);
   assert.deepEqual(M.sections({ show_energy: true, show_refuelling: false }, both),
