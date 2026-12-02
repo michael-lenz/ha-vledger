@@ -213,15 +213,20 @@ sensor pair), and `in_use`; markers `ignition`, `plug_state`,
    stream — a use reported from within T_still of it keeps the trip open,
    one that began later belongs to the next trip (ADR-0048, point 3).
 
-**Per-cycle vehicles** (ADR-0024). A vehicle whose `movement_reporting`
+**Per-cycle vehicles** (ADR-0074). A vehicle whose `movement_reporting`
 is `per_cycle` uploads odometer, trip counter and position once per
 driving cycle, at the stop, and is read as legs instead of steps 2 and 3:
 
 1. **Arrivals.** Only a movement event (step 1, in use aside) of the
    fastest movement role opens an arrival — the role with the shortest
-   median interval the stream measures between the previous trip's end
-   and the event — and joins the current one while no departure marker
-   lies between. A slower role's event belongs to the latest arrival
+   median interval the stream measures between the last movement event
+   the previous trip owns and the event — and joins the current one
+   while no departure marker lies between. That last event is the
+   previous trip's end, or a slower role's late report of its last
+   arrival, below: an interval such a report measures is the previous
+   trip's upload, not the role's cadence, and ranks nothing for the next
+   trip (ADR-0074, point 2). It is known before the next departure, so
+   the live path and a rebuild rank alike. A slower role's event belongs to the latest arrival
    before it when no departure lies between them, else to the next one
    when none lies between those, else it opens its own: a slow poll
    reports the upload before or after the fast one, whichever way the
