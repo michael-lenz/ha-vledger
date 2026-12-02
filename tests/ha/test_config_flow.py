@@ -167,6 +167,87 @@ async def test_options_thresholds_are_prefilled_and_kept_complete(hass, vehicle_
     await hass.config_entries.async_unload(vehicle_entry.entry_id)
 
 
+
+async def _options_step(hass, entry, step):
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.MENU
+    return result, await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": step})
+
+
+async def test_options_menu_offers_measurement_times_after_the_mapping(hass, vehicle_entry):
+    """ADR-0072 point 1: roles, mapping, measurement times, parameters, thresholds."""
+    hass.states.async_set("sensor.volvo_odometer", "100")
+    vehicle_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(vehicle_entry.entry_id)
+    await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_init(vehicle_entry.entry_id)
+    assert result["menu_options"][:5] == ["roles", "mapping", "measurement_times", "parameters", "thresholds"]
+    await hass.config_entries.async_unload(vehicle_entry.entry_id)
+
+
+async def test_options_measurement_times_name_each_roles_attribute(hass, vehicle_entry):
+    """ADR-0072 point 1: one optional attribute selector per assigned role,
+    bound to its entity and pre-filled; empty means none."""
+    hass.states.async_set("sensor.volvo_odometer", "100", {"measured": "2026-11-20T10:00:00+00:00"})
+    roles = dict(vehicle_entry.options["roles"])
+    roles["position"] = dict(roles["position"], measured_at="last_fix")
+    vehicle_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(vehicle_entry, options=dict(vehicle_entry.options, roles=roles))
+    assert await hass.config_entries.async_setup(vehicle_entry.entry_id)
+    await hass.async_block_till_done()
+
+    _, result = await _options_step(hass, vehicle_entry, "measurement_times")
+    assert result["step_id"] == "measurement_times"
+    fields = {k.schema: (k, v) for k, v in result["data_schema"].schema.items()}
+    assert set(fields) == {"odometer", "position", "charging_state"}
+    assert all(type(k).__name__ == "Optional" for k, _ in fields.values())
+    assert {r: v.config["entity_id"] for r, (_, v) in fields.items()} == {
+        "odometer": "sensor.volvo_odometer", "position": "device_tracker.volvo",
+        "charging_state": "sensor.volvo_charging"}
+    suggested = {r: (k.description or {}).get("suggested_value") for r, (k, _) in fields.items()}
+    assert suggested == {"odometer": None, "position": "last_fix", "charging_state": None}
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"odometer": "measured", "position": ""})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    got = vehicle_entry.options["roles"]
+    assert got["odometer"] == {"entity": "sensor.volvo_odometer", "measured_at": "measured"}
+    assert got["position"] == {"entity": "device_tracker.volvo"}
+    assert got["charging_state"] == {"entity": "sensor.volvo_charging", "map": {"charging": ["Charging"]}}
+    await hass.config_entries.async_unload(vehicle_entry.entry_id)
+
+
+async def test_options_roles_drop_measured_at_when_the_entity_changes(hass, vehicle_entry):
+    """ADR-0072 point 3: an attribute names something only on its entity."""
+    hass.states.async_set("sensor.volvo_odometer", "100")
+    roles = {r: dict(s, measured_at="measured") for r, s in vehicle_entry.options["roles"].items()}
+    vehicle_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(vehicle_entry, options=dict(vehicle_entry.options, roles=roles))
+    assert await hass.config_entries.async_setup(vehicle_entry.entry_id)
+    await hass.async_block_till_done()
+
+    _, result = await _options_step(hass, vehicle_entry, "roles")
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {
+        "odometer": "sensor.volvo_odometer", "position": "device_tracker.other",
+        "charging_state": "sensor.volvo_charging"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    got = vehicle_entry.options["roles"]
+    assert got["odometer"]["measured_at"] == "measured"
+    assert got["position"] == {"entity": "device_tracker.other"}
+    assert got["charging_state"]["measured_at"] == "measured"
+    assert got["charging_state"]["map"] == {"charging": ["Charging"]}
+    await hass.config_entries.async_unload(vehicle_entry.entry_id)
+
+
+async def test_the_setup_flow_asks_for_no_measured_at(hass):
+    """ADR-0072 point 2."""
+    result = await _start(hass, "vehicle")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"name": "Volvo"})
+    assert result["step_id"] == "roles"
+    assert not any("measured" in str(k.schema) for k in result["data_schema"].schema)
+
 def test_the_forms_offer_every_role_parameter_and_threshold_the_library_has():
     """ISSUE-0041: the flows restate the library's key lists by hand, and
     so do the translations; a key the library adds or renames shows up
@@ -181,3 +262,4 @@ def test_the_forms_offer_every_role_parameter_and_threshold_the_library_has():
         assert set(steps["thresholds"]["data"]) == set(vconfig.DEFAULT_THRESHOLDS), lang
         assert set(steps["roles"]["data"]) == set(l0.VEHICLE_ROLES), lang
         assert set(steps["mapping"]["data"]) == set(vconfig.DOMAIN_STATES), lang
+        assert set(steps["measurement_times"]["data"]) == set(l0.VEHICLE_ROLES), lang
