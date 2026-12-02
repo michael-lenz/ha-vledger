@@ -114,7 +114,10 @@ the detected events:
 1. A refuelling receipt meets refuellings; a charging receipt meets every
    charging session, those at a configured charge point included.
 2. The distance from an anchor to an event is 0 inside `[start, end]`,
-   else to the nearer end.
+   else to the nearer end. A refuelling that carries `flap_opened_at` is
+   measured to that moment instead of its span: the pump, to the minute
+   (ADR-0022). An anchor inside its span but away from the opening is not
+   at 0.
 3. An `exact` receipt meets the event starting at its anchor. If none
    does any more, it is matched like any other.
 4. Every other receipt meets the nearest remaining event within the
