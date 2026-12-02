@@ -86,6 +86,10 @@ value they displaced stays beside them:
 | refuelling | `quantity_l`, `quantity_quality`; `price`, `unit_price`, `price_quality`; `full`, `place`, `fuel`, `note` | `sensor_delta_l`, `sensor_delta_15c_l` |
 | charging | `grid_kwh`, `grid_kwh_quality` and `grid_kwh_source` all `receipt`; `cost_eur`, `cost_quality`; `place`, `provider`, `note` — and `kwh_per_pct`, `charging_loss_kwh` from the billed energy (LAD-09) | `sensor_grid_kwh`, `sensor_grid_kwh_quality`, `sensor_grid_kwh_source` |
 
+A receipt's `total_price` is carried as `price` on a refuelling and as
+`cost_eur` on a charging session, where it replaces the tariff's cost;
+the attributes keep the labels 'Price' and 'Cost' (ADR-0071).
+
 A charging session's `grid_kwh_source` is `meter`, `charge_point_power`,
 `loss_factor` or `receipt`, `null` without an energy
 ([derivations.md](derivations.md#charging-sessions),
