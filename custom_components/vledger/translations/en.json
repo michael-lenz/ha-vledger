@@ -88,6 +88,7 @@
         "menu_options": {
           "roles": "Roles",
           "mapping": "Mapping",
+          "measurement_times": "Measurement times",
           "parameters": "Parameters",
           "thresholds": "Thresholds and time constants",
           "meter": "Energy meter",
@@ -130,6 +131,29 @@
           "lock": "Values that mean locked",
           "in_use": "Values that mean in use",
           "fuel_flap": "Values that mean the fuel flap is open"
+        }
+      },
+      "measurement_times": {
+        "title": "Measurement times",
+        "description": "For each role, the attribute of its entity that carries the source's own measurement time — when the vehicle took the reading. Leave it empty where the entity carries none. Capture records that attribute's value with every state of the role.",
+        "data": {
+          "odometer": "Odometer",
+          "position": "Position (device tracker)",
+          "position_latitude": "Position: latitude sensor",
+          "position_longitude": "Position: longitude sensor",
+          "trip_distance": "Trip counter",
+          "fuel_level": "Fuel level",
+          "soc": "State of charge",
+          "charging_state": "Charging state",
+          "plug_state": "Plug state",
+          "ignition": "Ignition",
+          "outside_temperature": "Outside temperature",
+          "fuel_price": "Fuel price",
+          "engine": "Engine running",
+          "lock": "Lock",
+          "in_use": "Vehicle in use",
+          "fuel_flap": "Fuel flap",
+          "trip_consumption": "Trip computer: average consumption"
         }
       },
       "parameters": {
