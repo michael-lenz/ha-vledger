@@ -174,20 +174,26 @@ data:
 
 Every vehicle's device shows what the ledger derived, as L1 holds it —
 updated whenever a trip, refuelling or charging session completes or a
-receipt is entered, and *unavailable* while L1 is rebuilt:
+receipt is entered, and *unavailable* while L1 is rebuilt. A vehicle has
+*a fuel* when its fuel is set among the parameters, and *electricity*
+when its net battery capacity is set or a state of charge or charging
+state sensor is assigned to it — what its charging sessions are
+detected from. A figure of the battery side, which is the fall in state
+of charge times the net battery capacity, is shown only where the
+capacity is set as well:
 
 | entity | shown for | state | attributes |
 |---|---|---|---|
 | **Last trip** | every vehicle | its distance | start, end, zones, positions, how the distance was measured, the fuel and charge it used, … |
 | **Last refuelling** | a vehicle with a fuel | the receipt's litres, or the sensor's before a receipt | start, end, level before and after, price, full tank, place, the receipt and how well it matched, … |
-| **Last charging session** | a vehicle with a net battery capacity | the energy from the grid | start, end, state of charge, charge point, cost, charging loss, the receipt, … |
+| **Last charging session** | a vehicle with electricity | the energy from the grid | start, end, state of charge, charge point, cost, charging loss, the receipt, … |
 | **Last trip fuel consumed** | a vehicle with a fuel | the litres it used | start, end, distance, the litres used with their source — the trip computer, or the fuel level — and possible error |
 | **Last trip fuel per 100 km** | a vehicle with a fuel | its litres per 100 km | as *Last trip fuel consumed* |
-| **Last trip battery energy** | a vehicle with a net battery capacity | the kWh it took from the battery | start, end, distance, the kWh used with their possible error |
-| **Last trip battery energy per 100 km** | a vehicle with a net battery capacity | its kWh per 100 km, battery-side | as *Last trip battery energy* |
+| **Last trip battery energy** | a vehicle with electricity and a net battery capacity | the kWh it took from the battery | start, end, distance, the kWh used with their possible error |
+| **Last trip battery energy per 100 km** | a vehicle with electricity and a net battery capacity | its kWh per 100 km, battery-side | as *Last trip battery energy* |
 | **Waiting for a receipt** | a vehicle with either | how many refuellings and charging sessions are *unconfirmed* or *ambiguous* | the count per kind and confirmation |
 | **Refuellings waiting for a receipt** | a vehicle with a fuel | how many refuellings are *unconfirmed* or *ambiguous* | the two counts |
-| **Charging sessions waiting for a receipt** | a vehicle with a net battery capacity | how many charging sessions are *unconfirmed* or *ambiguous* — a session at a configured charge point never is | the two counts |
+| **Charging sessions waiting for a receipt** | a vehicle with electricity | how many charging sessions are *unconfirmed* or *ambiguous* — a session at a configured charge point never is | the two counts |
 
 Only completed events are shown: a trip under way appears once its
 standstill has elapsed. The attributes are the event's line in L1, key
@@ -237,9 +243,11 @@ energies, as the receipt forms do:
 |---|---|---|
 | **Distance**, **Cost per 100 km** | every vehicle | sum, rate |
 | **Fuel purchased**, **Fuel consumed**, **Fuel cost**, **Tank fills** | a vehicle with a fuel | sums |
-| **Grid energy**, **Battery energy consumed**, **Electricity cost**, **Charge cycles** | a vehicle with a net battery capacity | sums |
-| **Grid energy per 100 km**, **Battery energy per 100 km** | a vehicle with a net battery capacity | rates |
-| **Fuel cost per 100 km**, **Electricity cost per 100 km**, **Electric energy share**, **Electric distance share** | a vehicle with both | rates, shares |
+| **Grid energy**, **Electricity cost**, **Charge cycles** | a vehicle with electricity | sums |
+| **Grid energy per 100 km** | a vehicle with electricity | rate |
+| **Battery energy consumed**, **Battery energy per 100 km** | a vehicle with electricity and a net battery capacity | sum, rate |
+| **Fuel cost per 100 km**, **Electricity cost per 100 km** | a vehicle with both | rates |
+| **Electric energy share**, **Electric distance share** | a vehicle with both and a net battery capacity | shares |
 
 **Grid energy** is what was charged from the grid, **Battery energy
 consumed** what the battery delivered: what was charged into it, plus how
@@ -264,7 +272,9 @@ distance driven; **Grid energy per 100 km in
 total** and **Battery energy per 100 km in total**, the electricity
 consumption on the whole distance since capture began; and the totals
 **Distance in total**, **Fuel consumed in total**, **Grid energy in
-total** and **Battery energy consumed in total**.
+total** and **Battery energy consumed in total**. Each follows its
+energy as the metrics do, and the two battery figures also need the net
+battery capacity.
 
 The two fuel rates answer different questions. **Fuel per 100 km in
 total** is the consumption between two refuelling receipts — the latest
@@ -345,7 +355,8 @@ them under *Developer tools → Statistics*.
 ### Receipts in Home Assistant
 
 **From a dashboard.** A vehicle with a fuel set gets a refuelling form, one
-with a net battery capacity a charging form — a plug-in hybrid both. A
+with electricity — a net battery capacity, or a state of charge or
+charging state sensor — a charging form; a plug-in hybrid both. A
 form is a handful of entities on the vehicle's device; put them on a card:
 
 - **Event** — *Enter time below*, or one of the unconfirmed candidates the
@@ -509,7 +520,8 @@ actions:
 ```
 
 Only what is new fires. A rebuild of L1 — at startup after an update, or
-after a changed configuration, a receipt or `vledger.recompute` — fires
+after a changed configuration, a receipt, `vledger.recompute` or an upload
+a per-cycle vehicle's cloud held back past its trip — fires
 nothing, since it re-derives what was already reported, and a receipt that
 confirms a candidate changes that event rather than making a new one. An
 event completed while Home Assistant was down fires at the next start. One
@@ -796,11 +808,12 @@ refuelling threshold (3 L) between two samples while the odometer stood
 largest rise your level sensor shows without a refuelling, 5 L for a
 sensor that errs by 3, or every slosh becomes a candidate; a pump the sensor sees in
 several steps is one candidate, from `start`, the first sample that rose,
-to `end`, the last. It carries the position and zone where the vehicle
+to `end`, the last. It carries the `position` and `zone` where the vehicle
 stood, `level_before_l`, `level_after_l` read once T_settle (6 min) has
 passed after `end` together with `settled_at`, the time of that reading,
-the `sensor_delta_l` between the two — always `estimated`, the receipt
-says what was bought — beside it `sensor_delta_15c_l`, the same at 15 °C
+the `sensor_delta_l` between the two — always `estimated`, as
+`sensor_delta_quality` says, the receipt says what was bought — beside it
+`sensor_delta_15c_l`, the same at 15 °C
 when an outside temperature role is assigned, and, with a fuel price role assigned, its value at
 `start` as `price_suggestion`. No fuel flap is needed. A rise across a
 drive counts as well when the vehicle stopped and started again in
@@ -813,6 +826,7 @@ settling is printed with `level_after_l` empty and not yet written to L1;
 one whose settle time spans a capture gap is `incomplete`, without a level
 after. A fuel level in % is converted with the tank capacity; without
 one, nothing is detected, and the verb says why on stderr.
+[l1-format.md](l1-format.md#refuellings) names every key of a refuelling.
 
 A charging session runs from the charging state turning to `charging`
 until it turns to anything else; `unavailable` and `unknown` hold, so a

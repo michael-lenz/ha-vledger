@@ -40,7 +40,7 @@ A bare id is read as a record of this register.
 
 ```bash
 .venv/bin/python -m pytest -q                       # never a bare pytest
-.venv/bin/ruff check src tests custom_components
+.venv/bin/ruff check src tests custom_components acceptance
 ```
 
 Both have to be green. The package requires Python 3.13 or newer.

@@ -141,7 +141,7 @@ EOF
 
 # This tree's library, whatever checkout the interpreter's install points at.
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
-if ! "$py" -m pytest -q || ! "${ruff[@]}" check src tests custom_components; then
+if ! "$py" -m pytest -q || ! "${ruff[@]}" check src tests custom_components acceptance; then
     restore
     die "tests or ruff failed; the files are put back"
 fi

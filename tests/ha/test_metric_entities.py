@@ -52,18 +52,28 @@ def _metric_ids(hass, prefix):
             if e.platform == "vledger" and e.unique_id.startswith(prefix)}
 
 
-async def test_which_metric_entities_a_vehicle_gets(hass, vehicle_entry, phev_entry, chargepoint_entry):
+async def test_which_metric_entities_a_vehicle_gets(hass, vehicle_entry, phev_entry, chargepoint_entry,
+                                                    petrol_entry):
     from custom_components.vledger.sensor import METRICS, PERIODS
 
-    await _setup(hass, vehicle_entry, phev_entry, chargepoint_entry)
+    await _setup(hass, vehicle_entry, phev_entry, chargepoint_entry, petrol_entry)
     petrol = {"distance_km", "eur_per_100km", "fuel_purchased_l", "fuel_consumed_l",
               "fuel_cost_eur", "tank_fills"}
-    volvo = _metric_ids(hass, "a7c1_")
-    assert {k for k in volvo if k.endswith("_month")} == {f"{m}_month" for m in petrol}
+    # Neither a soc nor a charging_state role, nor a capacity: nothing electric.
+    polo = _metric_ids(hass, "d4f5_")
+    assert {k for k in polo if k.endswith("_month")} == {f"{m}_month" for m in petrol}
     assert {"tank_fills_total", "fuel_consumption", "distance_km_total", "fuel_consumed_l_total",
-            "fuel_l_per_100km_total"} <= set(volvo)
-    assert "charge_cycles_total" not in volvo and "grid_kwh_month" not in volvo
-    assert "grid_kwh_total" not in volvo and "battery_kwh_per_100km_total" not in volvo
+            "fuel_l_per_100km_total"} <= set(polo)
+    assert "charge_cycles_total" not in polo and "grid_kwh_month" not in polo
+    assert "grid_kwh_total" not in polo and "battery_kwh_per_100km_total" not in polo
+    # A charging_state role without a capacity: electricity, but nothing of
+    # the battery side (ADR-0080, points 1 and 2).
+    volvo = _metric_ids(hass, "a7c1_")
+    electric = {"grid_kwh", "electricity_cost_eur", "grid_kwh_per_100km", "charge_cycles",
+                "fuel_eur_per_100km", "electricity_eur_per_100km"}
+    assert {k for k in volvo if k.endswith("_month")} == {f"{m}_month" for m in petrol | electric}
+    assert {"charge_cycles_total", "grid_kwh_total", "grid_kwh_per_100km_total"} <= set(volvo)
+    assert not {"battery_kwh_total", "battery_kwh_per_100km_total"} & set(volvo)
     golf = _metric_ids(hass, "b8d2_")
     assert {k for k in golf if k.endswith(PERIODS)} == {f"{m.key}_{p}" for m in METRICS for p in PERIODS}
     assert {"charge_cycles_total", "tank_fills_total", "fuel_consumption", "distance_km_total",

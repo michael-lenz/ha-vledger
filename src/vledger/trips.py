@@ -411,15 +411,18 @@ def _start_value(s: Stream, samples: list, start: str):
     return before
 
 
-def _distance(s: Stream, start: str, end: str, waypoints: list[Fix]) -> tuple[float | None, str | None, str | None]:
-    """FAH-04 as ADR-0055 reads it: the trip counter where it is monotone over
+def _distance(s: Stream, start: str, end: str, waypoints: list[Fix], odometer: bool = True
+              ) -> tuple[float | None, str | None, str | None]:
+    """FAH-04 as ADR-0077 reads it: the trip counter where it is monotone over
     the trip and within one odometer step of the odometer's difference, else
     the odometer's difference, else the monotone counter alone, else the
     straight lines between waypoints. The odometer at the end is a sample at
     or after the start: the one from before the trip is where it began, not
     where it ended (ISSUE-0104), as :func:`_readings` and
-    :func:`_trip_computer` read their end values."""
-    odo = s.series.get("odometer", [])
+    :func:`_trip_computer` read their end values. Without ``odometer`` the
+    odometer's difference is not the trip's own (ADR-0077, point 2) and the
+    order goes on as though there were no odometer."""
+    odo = s.series.get("odometer", []) if odometer else []
     before = _start_value(s, odo, start)
     at_end = series.last_at_or_before(odo, end)
     if at_end is not None and clock.parse(at_end.t) < clock.parse(start):
@@ -619,16 +622,17 @@ def _odometer_step(odo: list[Sample]) -> float | None:
 
 
 def _trip(s: Stream, start: str, end: str, values_until: str, crossed: bool,
-          refined_by: dict, moves: list[Movement], settle: float) -> Trip:
+          refined_by: dict, moves: list[Movement], settle: float, odometer: bool = True) -> Trip:
     """A trip from its boundaries: its time runs from ``start`` to ``end``,
     its values are read up to ``values_until`` — a late report still
-    belongs to it."""
+    belongs to it. ``odometer``: whether the odometer's difference is the
+    trip's own (:func:`_odometer_own`)."""
     # Where the vehicle was before it moved, then every fix while moving.
     start_fix = series.last_before(s.fixes, start) or series.last_at_or_before(s.fixes, start)
     inside = series.between(s.fixes, start, values_until)
     waypoints = ([start_fix] if start_fix and start_fix not in inside else []) + inside
     end_fix = waypoints[-1] if waypoints else None
-    km, kq, ksrc = _distance(s, start, values_until, waypoints)
+    km, kq, ksrc = _distance(s, start, values_until, waypoints, odometer)
     temp = series.mean(series.between(s.series.get("outside_temperature", []), start, end))
     # The deltas are read from the arrival, not from a late report (ADR-0051).
     delta_soc = _delta(s, "soc", start, end, settle)
@@ -977,11 +981,69 @@ def _derive_per_cycle(s: Stream, *, completed_only: bool) -> list[Trip]:
         # The last arrival's uploads are the stop, not drives while plugged.
         moves = [m for leg in group[:-1] for m in leg.moves]
         out.append(_trip(s, start, last, group[-1].last, crossed,
-                         {"start": first.departed_by, "end": None}, moves, settle))
+                         {"start": first.departed_by, "end": None}, moves, settle,
+                         _odometer_own(s, start, anchor, window)))
         if not complete:
             break
         anchor = last
     return out
+
+
+def _odometer_own(s: Stream, start: str, previous: str | None, exit_window_s: float) -> bool:
+    """Whether a per-cycle trip from ``start`` may read the odometer's
+    difference (ADR-0077, point 2): only where the odometer's sample before
+    the trip is no older than ``previous``, the previous trip's last arrival
+    — a sample that arrival holds, or a later one. One the arrival holds may
+    precede its first sample of the fastest role, in the same upload: no
+    departure marker lies between the two, an unlock within
+    ``exit_window_s`` of the arrival — getting out — aside. An older sample
+    spans a trip the odometer reported nothing for. The first trip of a
+    stream has no previous one and is read as before. Read from a cursor,
+    the lines between that sample and the cursor are read from L0, so the
+    live path answers as a rebuild does (ABL-01)."""
+    if previous is None:
+        return True
+    before = _start_value(s, s.series.get("odometer", []), start)
+    hi = clock.parse(previous)
+    if before is None or clock.parse(before.t) >= hi:
+        return True
+    lo = clock.parse(before.t)
+    w = s
+    if s.since is not None and s.base is not None and lo < clock.parse(s.since):
+        w = series.load(s.base, s.subject, since=before.t, until=previous)
+    window = timedelta(seconds=exit_window_s)
+    return not any(lo < clock.parse(k.t) <= hi
+                   and not (k.role == "lock" and hi - clock.parse(k.t) <= window)
+                   for k in _departure_markers(w))
+
+
+def late_at_arrival(base: Path, subject: Subject, cursor: str, read_from: str) -> bool:
+    """Whether a per-cycle vehicle's stream holds, after ``cursor`` — the
+    last trip's end in L1, its last arrival — a movement event (step 1, in
+    use aside) that came after ``read_from``, how far L0 had been read when
+    L1 was last written, with no departure marker between the cursor and
+    it: per-cycle step 1 gives it to that arrival, which a batch run reads
+    and the trip L1 holds did not (ADR-0077, point 3). Appending alone
+    would then no longer write what a batch run writes, and the live path
+    rebuilds."""
+    config = l1.latest_config(base, subject)
+    if vconfig.parameters_of(config).get("movement_reporting") != "per_cycle":
+        return False
+    through = l1.l0_through(base, subject)
+    if through is None or clock.parse(through) <= clock.parse(read_from):
+        return False
+    s = series.load(base, subject, since=cursor)
+    thr = s.thresholds()
+    _, departures, _ = _legs(s, cursor, float(thr["exit_window_s"]),
+                             timedelta(seconds=float(thr["t_still_s"])))
+    lo, seen = clock.parse(cursor), clock.parse(read_from)
+    for m in movements(s):
+        tm = clock.parse(m.t)
+        if m.role == "in_use" or tm <= lo or tm <= seen:
+            continue
+        if not any(lo < clock.parse(k.t) <= tm for k in departures):
+            return True
+    return False
 
 
 def _pending_departure(s: Stream) -> str | None:
@@ -1128,3 +1190,4 @@ def _completed_dicts(base: Path, subject: Subject, since: str | None) -> list[di
 
 
 l1.DERIVATIONS["trip"] = _completed_dicts
+l1.STALE["trip"] = late_at_arrival
