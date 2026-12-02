@@ -758,7 +758,7 @@ def _measured(s: Stream) -> list[tuple[str, str, float]]:
 
 def _medians(measured: list[tuple[str, str, float]], lo: str | None, hi: str) -> dict[str, float]:
     """Per movement role, the median interval measured after ``lo`` and up
-    to ``hi`` — the previous trip's end and the sample (ADR-0024, point 2)."""
+    to ``hi`` — where the ranking window starts and the sample."""
     found: dict[str, list[float]] = {}
     tlo, thi = (clock.parse(lo) if lo else None), clock.parse(hi)
     for t, role, interval in measured:
@@ -770,8 +770,8 @@ def _medians(measured: list[tuple[str, str, float]], lo: str | None, hi: str) ->
 
 def _fastest(measured: list[tuple[str, str, float]], lo: str | None, hi: str) -> str | None:
     """The movement role with the shortest median interval measured after
-    ``lo`` and up to ``hi`` — the previous trip's end and the sample
-    (ADR-0024, point 2) — or ``None`` where none is measured."""
+    ``lo`` and up to ``hi`` — where the ranking window starts and the
+    sample — or ``None`` where none is measured."""
     found = _medians(measured, lo, hi)
     return min(found, key=lambda r: (found[r], r)) if found else None
 
@@ -807,10 +807,12 @@ def _legs(s: Stream, anchor: str | None, exit_window_s: float, still: timedelta
           ) -> tuple[list[Leg], list[Marker], list[str]]:
     """The legs of a per-cycle stream after ``anchor`` — the previous trip's
     end, an arrival — the departure markers that are not exits or doors,
-    and the first report of every span in use after it (ADR-0024).
+    and the first report of every span in use after it (ADR-0074).
 
     Only a sample of the fastest movement role opens an arrival, joining
-    the current one while no departure marker lies between. A slower
+    the current one while no departure marker lies between; the roles are
+    ranked over the intervals measured since the last sample the anchor's
+    arrival holds. A slower
     role's sample belongs to the latest arrival before it when no
     departure lies between, else to the next one after it when none lies
     between those, else it opens its own. A sample with no departure
@@ -826,10 +828,15 @@ def _legs(s: Stream, anchor: str | None, exit_window_s: float, still: timedelta
     in_use_first = [first for first, _, _ in in_use_spans(s) if after(first)]
     measured = _measured(s)
     window = timedelta(seconds=exit_window_s)
-    fast = {}
-    for m in moves:
-        role = _fastest(measured, anchor, m.t)
-        fast[m] = role is None or m.role == role
+
+    def ranked(lo: str | None) -> dict[Movement, bool]:
+        out = {}
+        for m in moves:
+            role = _fastest(measured, lo, m.t)
+            out[m] = role is None or m.role == role
+        return out
+
+    fast = ranked(anchor)
 
     def near(a: str, b: str) -> bool:
         return abs(clock.parse(a) - clock.parse(b)) <= window
@@ -854,7 +861,10 @@ def _legs(s: Stream, anchor: str | None, exit_window_s: float, still: timedelta
         return any(t < clock.parse(x.t) and (next_move is None or clock.parse(x.t) < next_move)
                    for x in marks if x is not k) and next_move is not None
 
-    anchors = [m.t for m in moves if fast[m]] + ([anchor] if anchor else [])
+    def anchored() -> list[str]:
+        return [m.t for m in moves if fast[m]] + ([anchor] if anchor else [])
+
+    anchors = anchored()
 
     departed_signs = sorted([k.t for k in marks if k.role != "lock"] + in_use_first, key=clock.parse)
 
@@ -910,6 +920,18 @@ def _legs(s: Stream, anchor: str | None, exit_window_s: float, still: timedelta
         return arrivals
 
     departures = departing()
+    # The roles are ranked from the last movement sample the previous trip
+    # owns — the anchor, or a later report of its arrival before the next
+    # departure — not from its end: an interval such a report measures is
+    # that trip's upload, not the role's cadence (ADR-0074, point 2;
+    # ISSUE-0078). It is known before the next departure, so the live path
+    # ranks as a rebuild does.
+    owned = [m.t for m in moves
+             if not any(_after_before(k.t, anchor, m.t) or k.t == m.t for k in departures)]
+    if anchor is not None and owned:
+        fast = ranked(max(owned, key=clock.parse))
+        anchors = anchored()
+        departures = departing()
     arrivals = grouped(departures)
     # An arrival no sample of the fastest role opened — the ranking moved
     # between the previous stop and this one — is an arrival still, and

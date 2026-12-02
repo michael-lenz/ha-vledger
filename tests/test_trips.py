@@ -1169,6 +1169,33 @@ def test_an_unlock_a_minute_before_an_arrival_no_fast_sample_opened_is_still_an_
     assert (t.start, t.refined_by["start"], t.end, t.distance_km) == (at(200.5), "lock", at(220), 15.5)
 
 
+def test_a_late_report_of_the_previous_arrival_ranks_nothing_for_the_next_trip(tmp_path, capsys):
+    """ISSUE-0078, ADR-0074 point 2: the previous stop's odometer came
+    twice, the second poll 48 s after the first, a report the previous
+    trip owns. Its interval is that trip's upload, not the odometer's
+    cadence: the next arrival is ranked from it, not from the trip's end,
+    so the trip counter stays the fastest role and the arrival is its
+    sample, not the odometer's three minutes' poll a minute later. The
+    live path ranks it as a rebuild does."""
+    from test_fixtures import replay
+    b = cycle_builder(tmp_path / "stream", capsys)
+    b.heartbeat(0)
+    b.state(5, "lock", "unlocked", before=4).state(6, "engine", "on", before=4).state(7, "lock", "locked", before=5)
+    b.state(30, "engine", "off", before=28).state(30, "trip_distance", 16.5, "km", before=28)
+    b.state(30, "odometer", 1015, "km", before=20)
+    b.state(32, "odometer", 1016, "km", before=31.2)          # a late report, 48 s after its poll
+    b.heartbeat(60).heartbeat(120).heartbeat(180)
+    b.state(200, "engine", "on", before=198).state(200, "trip_distance", 0.0, "km", before=198)
+    b.state(200.5, "lock", "unlocked", before=199).state(201.5, "lock", "locked", before=200.5)
+    b.state(220, "engine", "off", before=218).state(220, "trip_distance", 15.5, "km", before=218)
+    b.state(221, "odometer", 1031, "km", before=218)          # its own poll, every three minutes
+    b.heartbeat(280)
+    first, t = trips.derive_from(tmp_path / "stream", V, completed_only=True)
+    assert (first.start, first.end) == (at(5), at(30))
+    assert (t.start, t.end, t.distance_km) == (at(200.5), at(220), 15.5)
+    replay(tmp_path / "stream", tmp_path / "replay")
+
+
 def test_the_latest_unlock_departs_not_one_to_fetch_something(tmp_path, capsys):
     b = cycle_builder(tmp_path, capsys)
     b.heartbeat(0)
