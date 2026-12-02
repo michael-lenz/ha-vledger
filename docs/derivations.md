@@ -512,7 +512,11 @@ ADR-0034), and
 each metric flagged with the weakest of what it rests on. The fuel a
 period consumed is the sum of its trips' trip-computer figures where
 every trip has one, else the level's stock correction, the source named
-on the line (ADR-0049). Fuel consumption is tank to tank between receipts, corrected by the
+on the line (ADR-0049). Where the vehicle has the stock's role but its
+stock could not be read at a boundary — one inside a capture gap, such as
+a month's end while Home Assistant was stopped — what rests on that
+correction is `null`, never purchases as consumption, and nothing is read
+across the gap to fill it (ADR-0076). Fuel consumption is tank to tank between receipts, corrected by the
 level sensor, with its error bound beside it. Beside it, the lifetime
 line divides its consumed litres by its distance (ADR-0070): with the
 trips' summed trip-computer errors, `measured`, or with 2 ×
@@ -525,8 +529,12 @@ interval in the span with the mean outside temperature between its two
 refuellings (VER-09).
 
 **Limitations.** Counts over a period with a capture gap are lower bounds,
-and `gaps` says how many there were. Without `battery_net_kwh` there is no
-battery-side energy, without `tank_capacity_l` no tank fills, without
+and `gaps` says how many there were. A period whose boundary falls inside
+a gap has no fuel consumed from the level, no battery-side energy, and no
+cost per 100 km or electric share of its own; a longer line whose
+boundaries lie outside the gap, such as the lifetime, still carries
+them. Without `battery_net_kwh` there is no battery-side energy, without
+`tank_capacity_l` no tank fills, without
 `fuel_level_resolution_l` no error bound on a partial-fill consumption and
 no fuel per 100 km on the whole distance from the level.
 
