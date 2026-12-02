@@ -214,7 +214,10 @@ the tank-to-tank formula vanishes.
 ## Charging
 
 **Charge point.** A fixed charging place configured across vehicles: name,
-position, radius, optionally an energy meter entity, and a tariff. A
+position, radius, optionally an energy meter entity, optionally a constant
+**charging power** — what a vehicle draws there while charging, the lesser
+of the wallbox's setting and the vehicle's onboard charger (ADR-0038) —
+and a tariff. A
 session whose position lies within no charge point's radius is at a
 **foreign** charge point.
 
@@ -227,12 +230,15 @@ capacity: what went into the battery, estimated. A period's battery
 energy consumed is the other direction, what came out (**Period**).
 
 **Grid-side energy.** What was drawn from the grid: from a receipt, else the
-charge point's meter difference, else battery-side energy × the **charging
-loss factor**, else nothing.
+charge point's meter difference, else the charging time × the charge
+point's charging power (ADR-0038), else battery-side energy × the
+**charging loss factor**, else nothing.
 
 **Charging loss.** Grid-side minus battery-side energy; reported only when
-the net battery capacity is a parameter, and never used to calibrate that
-capacity, which would be circular.
+the grid-side energy is observed — from a receipt, the meter or the
+charging power, never from the charging loss factor — and the net battery
+capacity is a parameter, and never used to calibrate that capacity, which
+would be circular.
 
 ## Metrics
 
