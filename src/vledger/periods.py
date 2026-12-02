@@ -181,6 +181,13 @@ def under_way(base: Path, subject: Subject, events: dict[str, list[dict]]) -> li
     return sorted(out, key=clock.parse)
 
 
+def _has_role(s: Stream, role: str) -> bool:
+    """Whether the vehicle has the stock's role assigned: a correction it
+    lacks is then missing, not one that was never there (ADR-0047, point 4;
+    ADR-0076, points 1 and 2)."""
+    return bool(((s.config or {}).get("roles") or {}).get(role))
+
+
 def _stock(s: Stream, role: str, t: str) -> float | None:
     x = series.in_effect(s, role, t)
     return None if x is None else x.value
@@ -275,6 +282,8 @@ def metrics(s: Stream, events: dict[str, list[dict]], period: str, start: str, e
         consumed_from = TRIP_COMPUTER
         errors = [e.get("fuel_consumed_error_l") for e in trips]
         consumed_err = sum(errors) if all(x is not None for x in errors) else None
+    elif not fuel_corrected and _has_role(s, "fuel_level"):
+        consumed = None         # a correction missing, not one never there (ADR-0076)
 
     # Electricity: grid-side as charged, battery-side corrected for the SoC
     # stock (VER-03).
@@ -289,14 +298,19 @@ def metrics(s: Stream, events: dict[str, list[dict]], period: str, start: str, e
     soc_corrected = s0 is not None and s1 is not None and bool(capacity)
     stock_kwh = (s0 - s1) / 100 * capacity if soc_corrected else 0.0
     battery, battery_q = None, None
-    if capacity:
+    # The SoC's correction missing where it could have been read: battery
+    # energy, and every figure on it, unknown (ADR-0076, point 1).
+    soc_missing = bool(capacity) and not soc_corrected and _has_role(s, "soc")
+    if capacity and not soc_missing:
         charged = [e.get("battery_kwh") for e in sessions]
         battery = sum(x for x in charged if x is not None) + stock_kwh
         battery_q = weakest(*(ESTIMATED if x is not None else INCOMPLETE for x in charged), ESTIMATED)
 
     # The money per 100 km, on what was used (VER-06, VER-07).
     fuel_price = _fuel_price(refuellings, all_refuellings, end)
-    if consumed == 0:
+    if consumed is None:
+        fuel_eur_100, fuel_eur_q = None, None
+    elif consumed == 0:
         fuel_eur_100, fuel_eur_q = (0.0 if km else None), consumed_q
     else:
         fuel_eur_100 = _per_100(consumed * fuel_price, km) if fuel_price is not None else None
@@ -306,6 +320,8 @@ def metrics(s: Stream, events: dict[str, list[dict]], period: str, start: str, e
     if stock_kwh:
         factor = p.get("charging_loss_factor") or 1.0
         stock_eur = stock_kwh * factor * el_price if el_price is not None else None
+    if soc_missing:
+        stock_eur = None
     el_eur_100 = _per_100(None if stock_eur is None else el_cost + stock_eur, km)
     el_eur_q = weakest(el_cost_q, ESTIMATED)
     total_100 = (fuel_eur_100 + el_eur_100
@@ -314,7 +330,7 @@ def metrics(s: Stream, events: dict[str, list[dict]], period: str, start: str, e
     # The electric share, two ways (VER-05), always on the whole period.
     hu = thr.get("heating_value_kwh_per_l")
     energy_share = distance_share = None
-    if battery is not None and hu:
+    if battery is not None and consumed is not None and hu:
         fuel_kwh = consumed * hu
         if battery + fuel_kwh:
             energy_share = battery / (battery + fuel_kwh)
