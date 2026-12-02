@@ -55,8 +55,14 @@ def build(s: Stream, events: dict[str, list[dict]], since: str | None = None,
     if clock.parse(until) < clock.parse(since):
         raise ValueError(f"--until {until} lies before --since {since}")
     line = periods.metrics(s, events, periods.REPORT, since, until, under_way)
-    found = intervals(s, events.get("refuelling", []), since, until)
-    line.update(periods.chosen(found, float(s.thresholds()["consumption_error_pct"])))
+    refuellings = events.get("refuelling", [])
+    found = intervals(s, refuellings, since, until)
+    # Why there is none, read from the receipts in the span, as the
+    # intervals lie in it (ADR-0081, point 1).
+    lo, hi = clock.parse(since), clock.parse(until)
+    within = [e for e in refuellings if lo <= clock.parse(e["start"]) <= hi]
+    line.update(periods.chosen(found, float(s.thresholds()["consumption_error_pct"]),
+                               periods.missing(s, within)))
     return {"report": line, "intervals": found}
 
 
@@ -69,6 +75,16 @@ def from_l1(base: Path, subject: Subject, since: str | None = None,
 
 
 # --- the table ---------------------------------------------------------------
+
+#: What the table says for each reason there is no consumption (ADR-0081,
+#: point 4).
+WHY = {
+    periods.NO_RECEIPT: "no refuelling receipt yet",
+    periods.ONE_RECEIPT: "one refuelling receipt, waiting for the next",
+    periods.UNRECEIPTED: "a refuelling without a receipt between the latest two",
+    periods.ODOMETER: "no odometer reading or no distance between the latest two receipts",
+    periods.LEVEL: "no settled fuel level after one of the latest two receipts",
+}
 
 def _cell(value) -> str:
     if value is None:
@@ -94,7 +110,8 @@ def table(r: dict) -> str:
     rows.append(f"{'fuel_level_corrected':<{width}}  {_cell(line['fuel_level_corrected']):>10}")
     rows.append(f"{'soc_corrected':<{width}}  {_cell(line['soc_corrected']):>10}")
     if line["consumption_l_per_100km"] is None:
-        rows.append("consumption: no tank-to-tank interval in the span")
+        rows.append("consumption: no tank-to-tank interval in the span"
+                    + (f": {WHY[line['consumption_missing']]}" if line["consumption_missing"] else ""))
     else:
         rows.append(f"consumption: {_cell(line['consumption_l_per_100km'])} L/100 km "
                     f"({line['consumption_quality']}), {line['consumption_from']} to "

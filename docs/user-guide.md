@@ -276,7 +276,8 @@ enabled; the year's and the rolling period's exist but are disabled, and
 lifetime line, the vehicle's overall figures: **Charge cycles in total**
 and **Tank fills in total**, both including the starting values
 configured; **Fuel per 100 km in total**, tank to tank, with the receipts
-it spans and its relative error as attributes; **Fuel per 100 km over
+it spans and its relative error as attributes, and while it is *unknown*
+**Why unknown**; **Fuel per 100 km over
 the whole distance**, the fuel consumed since capture began over the
 distance driven; **Grid energy per 100 km in
 total** and **Battery energy per 100 km in total**, the electricity
@@ -289,7 +290,12 @@ battery capacity.
 The two fuel rates answer different questions. **Fuel per 100 km in
 total** is the consumption between two refuelling receipts — the latest
 interval precise enough, from the pump's litres — and stays *unknown*
-until two receipts span one. **Fuel per 100 km over the whole distance**
+until two receipts span one. Its attribute **Why unknown** then says what
+the latest two receipts lacked: no refuelling receipt yet; one, waiting
+for the next; a refuelling without a receipt between them; the odometer
+at either, or any distance between them; or, unless both were full
+tanks, the settled fuel level after either. Each waits for the next
+receipted refuelling. **Fuel per 100 km over the whole distance**
 is everything since capture began: the trip computer's litres where every
 trip has its figure, else the litres bought corrected by the fuel level
 at both ends. Its attributes say which (**Fuel consumed source**), its
@@ -928,7 +934,10 @@ two receipts — the latest such interval whose possible error is under
 5 %, which is always the case between two full tanks. Between partial
 fills it needs the fuel level sensor's resolution among the parameters;
 without it only full to full counts. Receipt the refuellings: one without
-a receipt breaks the interval. Beside it, `fuel_l_per_100km` is the
+a receipt breaks the interval. While there is no interval,
+`consumption_missing` says why: `no_receipt`, `one_receipt`,
+`unreceipted`, `odometer` or `level`
+([l1-format.md](l1-format.md#periods)). Beside it, `fuel_l_per_100km` is the
 line's litres used over its distance, the whole of capture, with its
 quality and relative error; it is `null` while those litres are within
 their error, and from the fuel level it needs the sensor's resolution
@@ -1100,7 +1109,8 @@ The table has every metric of a period line
 ([above](#periods)) with its quality, whether the fuel level and the
 state of charge could be read at both bounds, the fuel consumption chosen
 among the span's tank-to-tank intervals the way the lifetime line chooses
-among all of them — and then every such interval that lies in the span:
+among all of them, or, with none, why, read from the receipts in the
+span — and then every such interval that lies in the span:
 its two receipts, how many it spans, litres per 100 km, its possible
 error, and the mean outside temperature between the two refuellings. The
 charge cycles and tank fills are the span's own; the starting values from

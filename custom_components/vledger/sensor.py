@@ -613,8 +613,9 @@ LIFETIME_SENSORS: tuple[LifetimeSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT, native_unit_of_measurement=L_PER_100KM,
         suggested_display_precision=1,
         value="consumption_l_per_100km", quality="consumption_quality",
+        # Why it is unknown, while it is (ADR-0081, point 3).
         attributes=("consumption_from", "consumption_to", "consumption_receipts",
-                    "consumption_error_pct")),
+                    "consumption_error_pct", "consumption_missing")),
     # Fuel per 100 km on the whole distance (ADR-0070, point 3): beside the
     # tank-to-tank figure, never in its place; what was used, so it rests on
     # the fuel level as the fuel consumed does (ADR-0047, point 1).
