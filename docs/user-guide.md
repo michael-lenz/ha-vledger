@@ -890,6 +890,21 @@ period it starts in, so a trip across midnight on the last of the month
 counts in that month, whole. `gaps` says how many capture gaps lie in the
 period: what happened inside one is missing from the counts.
 
+The fuel level and the state of charge are read at the period's start
+and end, never across a capture gap. Where the vehicle has a fuel level
+or a state of charge assigned and it could not be read at a boundary —
+one inside a capture gap, such as a month's end while Home Assistant was
+stopped — the litres used from the level, the battery-side kWh and its
+kWh per 100 km, the costs per 100 km and the electric shares are `null`,
+and `fuel_level_corrected` or `soc_corrected` is `false`: a `null` there
+is a figure that cannot be known, not a defect, and the purchases or the
+charged energy never stand in for it. A line whose boundaries lie
+outside the gap, such as the lifetime line, still has them. A vehicle
+without a fuel level never had that correction to miss: it counts the
+litres bought as used, `estimated`, and one without a state of charge
+the energy charged as what the battery delivered.
+[l1-format.md](l1-format.md#periods) names every key of a period line.
+
 Litres per 100 km are on the lifetime line only, two ways. The fuel
 consumption, `consumption_l_per_100km`, is measured tank to tank between
 two receipts — the latest such interval whose possible error is under
