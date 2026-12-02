@@ -265,6 +265,7 @@ and carries the vehicle's fuel consumption:
 | `consumption_from`, `consumption_to` | the starts of A and B |
 | `consumption_receipts` | how many receipts the interval spans |
 | `consumption_error_pct` | 2 × `fuel_level_resolution_l` / Σq; 0 for full to full, `null` without a resolution |
+| `consumption_missing` | `null` with a figure; without one, why, read from the latest two receipted refuellings, the first that holds: `no_receipt` (there is none), `one_receipt` (there is one), `unreceipted` (a refuelling without a receipt lies between them), `odometer` (missing at either, or not increased between them), `level` (not both full, and the settled level after either missing) |
 
 The value is the latest interval whose error is below
 `consumption_error_pct` (5 %), extended back over as many receipts as it
@@ -272,7 +273,10 @@ takes; full to full always qualifies. With none, the latest interval is
 reported with its error rather than suppressed. An interval needs the
 odometer at both ends and, unless both are full, the settled level after
 both; one with an unreceipted refuelling inside it is not formed, since
-no receipt states its litres. The list of every interval is not stored:
+no receipt states its litres. With no interval at all, every key above
+is `null` but `consumption_missing`, which names why the latest chance
+failed; each reason waits for the next receipted refuelling (ADR-0081).
+The list of every interval is not stored:
 `vledger report metrics` computes it for a span, with the mean outside
 temperature over each ([user guide](user-guide.md#reports-vledger-report)).
 
