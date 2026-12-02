@@ -17,12 +17,15 @@ V = Subject("vehicle", "a7c1")
 BERLIN = vconfig.zone_of({"time_zone": "Europe/Berlin"})
 
 
-def vehicle(base, capsys, parameters=None, time_zone=None, charging_state=True, fuel_known=True):
+def vehicle(base, capsys, parameters=None, time_zone=None, charging_state=True, fuel_known=True,
+            without=()):
     """Odometer, position, SoC, fuel level and charging state: a plug-in
     hybrid with a 10 kWh battery and a 40 L tank, standing at home — its
-    fuel level 20 L at capture's start, or not yet reported."""
+    fuel level 20 L at capture's start, or not yet reported; ``without``
+    names roles it has no entity for."""
     roles = {"odometer": {"entity": "sensor.o"}, "position": {"entity": "device_tracker.v"},
              "soc": {"entity": "sensor.s"}, "fuel_level": {"entity": "sensor.f"}}
+    roles = {k: x for k, x in roles.items() if k not in without}
     if charging_state:
         roles["charging_state"] = {"entity": "sensor.c", "map": {"charging": ["Charging"]}}
     cfg = vconfig.vehicle("V", roles, dict({
@@ -39,6 +42,7 @@ def vehicle(base, capsys, parameters=None, time_zone=None, charging_state=True, 
     ]
     if not fuel_known:
         snapshot = [x for x in snapshot if x["role"] != "fuel_level"]
+    snapshot = [x for x in snapshot if x["role"] not in without]
     if charging_state:
         snapshot.append({"role": "charging_state", "entity": "sensor.c", "state": "Idle", "since": at(-120)})
     return Stream(base, capsys, "vehicle", "a7c1", cfg, snapshot)
@@ -338,8 +342,10 @@ def test_purchases_without_the_level_at_both_ends_give_no_lifetime_rate(tmp_path
     v.heartbeat(200)
     anchored_receipt(tmp_path, capsys, 80, 20, 35.00, 81)
     rate, life = lifetime_fuel(tmp_path)
-    assert life["fuel_level_corrected"] is False and life["fuel_consumed_l"] == 20
-    assert rate == (None, None, None)
+    # The level's role is assigned, so its correction is missing: the
+    # litres consumed are unknown (ADR-0076, point 1).
+    assert life["fuel_level_corrected"] is False and life["fuel_consumed_l"] is None
+    assert life["fuel_purchased_l"] == 20 and rate == (None, None, None)
 
 
 @pytest.mark.req("REQ-0073")
@@ -643,6 +649,109 @@ def test_a_snapshot_entry_whose_since_lies_inside_the_gap_is_no_reading_after_it
     assert m["soc_corrected"] is False and m["fuel_level_corrected"] is True
     assert m["fuel_consumed_l"] == 6 and m["gaps"] == 1
     assert [x.t for x in series.load(tmp_path, V).series["soc"] if x.t >= at(401)] == []
+
+
+#: November 1st, 08:00 UTC, in minutes after T0: the morning after the
+#: October month's end, 2026-10-31T23:00:00Z in Berlin.
+NOVEMBER_MORNING = 22 * 24 * 60 + 16 * 60
+
+#: The figures that rest on a stock correction (ADR-0076, point 1; the list
+#: of ADR-0047, point 1), and some that do not (point 2).
+ON_FUEL = ("fuel_consumed_l", "fuel_eur_per_100km", "eur_per_100km",
+           "electric_energy_share", "electric_distance_share")
+ON_SOC = ("battery_kwh", "battery_kwh_per_100km", "electricity_eur_per_100km", "eur_per_100km",
+          "electric_energy_share", "electric_distance_share")
+NOT_ON_STOCK = ("distance_km", "fuel_purchased_l", "fuel_cost_eur", "grid_kwh",
+                "electricity_cost_eur", "grid_kwh_per_100km", "charge_cycles", "tank_fills")
+
+
+def stopped_over_the_month_end(base, capsys, **kw):
+    """ISSUE-0142, steps 1 to 4: the day, then Home Assistant shut down that
+    evening and started on November 1st's morning with every value as it
+    stood, each ``since`` before the stop — so the October line's end lies
+    inside the stopped gap, and the year and lifetime lines' do not."""
+    v = a_day(base, capsys, **kw)
+    reloaded(v, 401, NOVEMBER_MORNING, soc_since=at(245), fuel_since=at(280), reason="shutdown")
+    v.run("heartbeat", *v.b, "--t", at(NOVEMBER_MORNING + 60), "--lines", "0")
+    lines = periods.derive_from(base, V)
+    october, = (x for x in lines if x["period"] == "month" and x["start"] == "2026-09-30T22:00:00.000Z")
+    return october, by_period(lines)
+
+
+def test_a_boundary_inside_a_gap_makes_the_figures_on_the_stock_unknown(tmp_path, capsys):
+    """ADR-0076, point 1 (ISSUE-0142): October's end lies in the stopped gap,
+    so neither stock is read there; what rests on a correction is null with
+    a null quality, never purchases as consumption, the flags false and the
+    gap counted; nothing that rests on no stock changes."""
+    a_day(tmp_path / "running", capsys, time_zone="Europe/Berlin")
+    running = month(tmp_path / "running")
+    october, lines = stopped_over_the_month_end(tmp_path / "stopped", capsys, time_zone="Europe/Berlin")
+    assert october["end"] == "2026-10-31T23:00:00.000Z" and october["gaps"] == 1
+    assert october["fuel_level_corrected"] is False and october["soc_corrected"] is False
+    for key in set(ON_FUEL) | set(ON_SOC):
+        assert (october[key], october[key + "_quality"]) == (None, None), key
+    assert {k: october[k] for k in NOT_ON_STOCK} == {k: running[k] for k in NOT_ON_STOCK}
+    assert october["fuel_purchased_l"] == 23 and october["fuel_consumed_source"] == "fuel_level"
+    # The year and the lifetime read the stock after the gap, where the
+    # snapshot held through it (ADR-0035): their figures stand.
+    for period in ("year", "lifetime"):
+        line = lines[period]
+        assert line["fuel_level_corrected"] and line["soc_corrected"], period
+        assert (line["fuel_consumed_l"], line["battery_kwh"]) == (6, 2), period
+        assert line["eur_per_100km"] == running["eur_per_100km"], period
+
+
+def test_a_missing_soc_correction_leaves_the_fuel_figures_standing(tmp_path, capsys):
+    """ADR-0076, point 1, one stock at a time: a restart whose SoC was
+    written inside the gap misses the SoC's correction alone."""
+    v = a_day(tmp_path, capsys)
+    reloaded(v, 401, 405, soc_since=at(403), fuel_since=at(280), reason="shutdown")
+    v.run("heartbeat", *v.b, "--t", at(406), "--lines", "0")
+    m = month(tmp_path)
+    assert m["soc_corrected"] is False and m["fuel_level_corrected"] is True
+    assert (m["fuel_consumed_l"], m["fuel_consumed_l_quality"]) == (6, "estimated")
+    assert m["fuel_eur_per_100km"] == pytest.approx(6 * 40.40 / 23 / 60 * 100, abs=1e-3)
+    for key in ON_SOC:
+        assert m[key] is None, key
+    assert m["grid_kwh"] == 2.5 and m["grid_kwh_per_100km"] == pytest.approx(4.167)
+
+
+def test_a_vehicle_without_the_stocks_roles_has_no_correction_to_miss(tmp_path, capsys):
+    """ADR-0076, point 2, and ADR-0047, point 4: without a fuel level or a
+    SoC role, the figures are computed as before — purchases as
+    consumption, estimated, the flags false — a gap at the boundary or not."""
+    v = vehicle(tmp_path, capsys, time_zone="Europe/Berlin", without=("fuel_level", "soc"))
+    trip(v, 0, 1000, 30)
+    v.heartbeat(200)
+    anchored_receipt(tmp_path, capsys, 80, 20, 35.00, 81)
+    v.run("stop", *v.b, "--t", at(201), "--reason", "shutdown")
+    v.run("start", *v.b, "--t", at(NOVEMBER_MORNING), "--homeassistant", "2026.9.4",
+          "--snapshot", "[]")
+    v.run("heartbeat", *v.b, "--t", at(NOVEMBER_MORNING + 60), "--lines", "0")
+    october, = (x for x in periods.derive_from(tmp_path, V)
+                if x["period"] == "month" and x["start"] == "2026-09-30T22:00:00.000Z")
+    assert october["gaps"] == 1
+    assert october["fuel_level_corrected"] is False and october["soc_corrected"] is False
+    assert (october["fuel_consumed_l"], october["fuel_consumed_l_quality"]) == (20, "estimated")
+    assert october["fuel_eur_per_100km"] == pytest.approx(35.00 / 30 * 100, abs=1e-3)
+    assert october["battery_kwh"] == 0 and october["electricity_eur_per_100km"] == 0
+
+
+def test_a_report_span_ending_inside_a_gap_has_no_figures_on_the_stock(tmp_path, capsys):
+    """ADR-0076, point 3: a span given to the report, ending in a gap, is
+    read by the same rule."""
+    from vledger import report
+
+    v = a_day(tmp_path, capsys)
+    reloaded(v, 401, 405, soc_since=at(245), fuel_since=at(280), reason="shutdown")
+    v.run("heartbeat", *v.b, "--t", at(406), "--lines", "0")
+    s = series.load(tmp_path, V)
+    events = {k: l1.derive(tmp_path, V, k) for k in l1.kinds(tmp_path, V)}
+    m = report.build(s, events, until=at(403))["report"]
+    assert m["fuel_level_corrected"] is False and m["soc_corrected"] is False
+    assert all(m[key] is None for key in set(ON_FUEL) | set(ON_SOC))
+    assert m["distance_km"] == 60 and m["fuel_purchased_l"] == 23
+    assert report.build(s, events, until=at(406))["report"]["fuel_consumed_l"] == 6
 
 
 def test_line_by_line_the_periods_equal_a_fresh_derivation_across_a_restart(tmp_path, capsys):
