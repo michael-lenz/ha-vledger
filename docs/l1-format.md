@@ -86,6 +86,18 @@ value they displaced stays beside them:
 | refuelling | `quantity_l`, `quantity_quality`; `price`, `unit_price`, `price_quality`; `full`, `place`, `fuel`, `note` | `sensor_delta_l`, `sensor_delta_15c_l` |
 | charging | `grid_kwh`, `grid_kwh_quality` and `grid_kwh_source` all `receipt`; `cost_eur`, `cost_quality`; `place`, `provider`, `note` — and `kwh_per_pct`, `charging_loss_kwh` from the billed energy (LAD-09) | `sensor_grid_kwh`, `sensor_grid_kwh_quality`, `sensor_grid_kwh_source` |
 
+A receipt's `total_price` is carried as `price` on a refuelling and as
+`cost_eur` on a charging session, where it replaces the tariff's cost;
+the attributes keep the labels 'Price' and 'Cost' (ADR-0071).
+
+A charging session's `grid_kwh_source` is `meter`, `charge_point_power`,
+`loss_factor` or `receipt`, `null` without an energy
+([derivations.md](derivations.md#charging-sessions),
+step 5). The value `charge_point_power` (ADR-0038), the energy from the
+charge point's declared power, is spelled with an underscore although
+the subject kind, its key and the confirmation value are `chargepoint`;
+it stays as decided (ADR-0071).
+
 `deviation_pct` is |receipt − sensor| / receipt × 100, and `implausible`
 is `true` above `plausibility_pct` (default 15); without a sensor value
 the deviation is `null` and nothing is flagged. A receipt that met no
@@ -124,7 +136,7 @@ read is `null`, and its quality with it.
 | key | what |
 |---|---|
 | `distance_km` | the trip's distance; a measured one is the value at the end minus the last sample before the trip's first movement, or the sample at its start where a capture gap lies between ([derivations](derivations.md#trips), step 4) |
-| `distance_source`, `distance_quality` | where it came from, and how good: `odometer` `measured`, `trip_counter` `measured`, `waypoints` `estimated` |
+| `distance_source`, `distance_quality` | where it came from, and how good: `odometer` `measured`, `trip_counter` `measured`, `waypoints` `estimated`. `trip_counter` names the role `trip_distance` by the glossary's term, the trip counter; `odometer` and `waypoints` are spelled as the role and the key they come from (ADR-0071) |
 | `start_position`, `end_position` | the fixes at both ends: `t`, `latitude`, `longitude`, and `accuracy_m` where known |
 | `start_zone`, `end_zone` | the Home Assistant zones of those fixes |
 | `waypoints` | every fix from the one before the start to the last, in the same shape |
@@ -265,6 +277,11 @@ and carries the vehicle's fuel consumption:
 | `consumption_from`, `consumption_to` | the starts of A and B |
 | `consumption_receipts` | how many receipts the interval spans |
 | `consumption_error_pct` | 2 × `fuel_level_resolution_l` / Σq; 0 for full to full, `null` without a resolution |
+
+The `consumption_*` keys are the fuel's tank-to-tank figure (VER-01),
+beside the fuel per 100 km on the whole distance, `fuel_l_per_100km`
+below (ADR-0070), and the electricity's `grid_kwh_per_100km` and
+`battery_kwh_per_100km`; the keys stay as decided (ADR-0071).
 
 The value is the latest interval whose error is below
 `consumption_error_pct` (5 %), extended back over as many receipts as it
