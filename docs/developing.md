@@ -48,6 +48,13 @@ Assistant need `.[dev,ha]` and skip themselves without it, as `tests/ha`
 is left out. `python -m pytest` runs them with the rest; `python -m pytest
 acceptance` runs them alone.
 
+Each call of the CLI is a process of its own, and a stream logged through
+`vledger l0` costs one per line, a quarter of a second each. A module
+whose tests start from the same stream therefore logs it once, in a
+module-scoped fixture, and copies the data directory for each test
+(`test_req_0043_deterministic.py`), rather than logging it again in every
+test (ISSUE-0201).
+
 What the tests of Home Assistant share is in `acceptance/browser.py`, which
 a module imports after its `pytest.importorskip`: `open_frontend` sets
 Home Assistant up as an instance with its frontend and nothing of the
