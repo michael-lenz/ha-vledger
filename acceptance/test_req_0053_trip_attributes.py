@@ -273,8 +273,10 @@ def test_a_trip_has_every_position_during_it_as_its_waypoints(drive):
     in order, each in the shape of a position."""
     for how, trip in readings(drive):
         waypoints = trip["waypoints"]
-        assert [place(w) for w in waypoints] == pytest.approx(
-            [HOME, *FIXES_AT.values()]), how
+        # pytest.approx compares flat sequences only, so the pairs are
+        # compared coordinate by coordinate, in order.
+        assert [c for w in waypoints for c in place(w)] == pytest.approx(
+            [c for p in (HOME, *FIXES_AT.values()) for c in p]), how
         assert [instant(w["t"]) for w in waypoints[1:]] == [
             instant(at(m)) for m in FIXES_AT], how
         assert instant(waypoints[0]["t"]) <= instant(at(FIRST_MOVE)), how
