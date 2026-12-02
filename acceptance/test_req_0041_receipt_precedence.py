@@ -33,6 +33,7 @@ import csv
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
@@ -220,10 +221,20 @@ def month(base: Path) -> dict:
     return line
 
 
+@pytest.fixture(scope="module")
+def day(tmp_path_factory) -> Path:
+    """The day's data directory, logged once for the module: some hundred and twenty
+    runs of ``vledger``, each a process of its own (ISSUE-0201)."""
+    base = tmp_path_factory.mktemp("day")
+    write(base)
+    return base
+
+
 @pytest.fixture
-def base(tmp_path: Path) -> Path:
-    write(tmp_path)
-    return tmp_path
+def base(day: Path, tmp_path: Path) -> Path:
+    """A fresh copy of the day's data directory, for a test to enter its
+    receipts and derive in."""
+    return Path(shutil.copytree(day, tmp_path / "vledger"))
 
 
 # Refuellings: quantity and price.
