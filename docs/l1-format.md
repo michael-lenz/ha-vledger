@@ -86,6 +86,14 @@ value they displaced stays beside them:
 | refuelling | `quantity_l`, `quantity_quality`; `price`, `unit_price`, `price_quality`; `full`, `place`, `fuel`, `note` | `sensor_delta_l`, `sensor_delta_15c_l` |
 | charging | `grid_kwh`, `grid_kwh_quality` and `grid_kwh_source` all `receipt`; `cost_eur`, `cost_quality`; `place`, `provider`, `note` — and `kwh_per_pct`, `charging_loss_kwh` from the billed energy (LAD-09) | `sensor_grid_kwh`, `sensor_grid_kwh_quality`, `sensor_grid_kwh_source` |
 
+A charging session's `grid_kwh_source` is `meter`, `charge_point_power`,
+`loss_factor` or `receipt`, `null` without an energy
+([derivations.md](derivations.md#charging-sessions),
+step 5). The value `charge_point_power` (ADR-0038), the energy from the
+charge point's declared power, is spelled with an underscore although
+the subject kind, its key and the confirmation value are `chargepoint`;
+it stays as decided (ADR-0071).
+
 `deviation_pct` is |receipt − sensor| / receipt × 100, and `implausible`
 is `true` above `plausibility_pct` (default 15); without a sensor value
 the deviation is `null` and nothing is flagged. A receipt that met no
