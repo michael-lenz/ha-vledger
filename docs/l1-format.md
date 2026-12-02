@@ -132,7 +132,7 @@ read is `null`, and its quality with it.
 | key | what |
 |---|---|
 | `distance_km` | the trip's distance; a measured one is the value at the end minus the last sample before the trip's first movement, or the sample at its start where a capture gap lies between ([derivations](derivations.md#trips), step 4) |
-| `distance_source`, `distance_quality` | where it came from, and how good: `odometer` `measured`, `trip_counter` `measured`, `waypoints` `estimated` |
+| `distance_source`, `distance_quality` | where it came from, and how good: `odometer` `measured`, `trip_counter` `measured`, `waypoints` `estimated`. `trip_counter` names the role `trip_distance` by the glossary's term, the trip counter; `odometer` and `waypoints` are spelled as the role and the key they come from (ADR-0071) |
 | `start_position`, `end_position` | the fixes at both ends: `t`, `latitude`, `longitude`, and `accuracy_m` where known |
 | `start_zone`, `end_zone` | the Home Assistant zones of those fixes |
 | `waypoints` | every fix from the one before the start to the last, in the same shape |
