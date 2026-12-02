@@ -19,6 +19,7 @@ prints it, and as the events in L1 carry it — and asserts that they agree.
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
@@ -88,10 +89,29 @@ def scenario(fills=(), charges=(), until: float = 30) -> list[tuple]:
     return sorted((x for x in lines if x[0] <= until), key=lambda x: (x[0], x[1] is None))
 
 
+# The streams already logged in this module, by their lines, each in a data
+# directory of its own that a test copies rather than logging the same lines
+# again: each line is a run of ``vledger`` in a process of its own, and most
+# tests start from one of a few days (ISSUE-0201).
+LOGGED: dict[tuple, Path] = {}
+LOGGED_IN: Path | None = None  # set for the module's run by the fixture logged
+
+
 def write(base: Path, lines: list[tuple], after: float | None = None) -> None:
     """Log ``lines`` as the integration would: a start and the configuration
     first, unless ``after`` says the stream already runs up to that hour and
-    only what follows it is appended."""
+    only what follows it is appended. A fresh stream that this module has
+    logged before is copied from where it was logged first."""
+    key = tuple(lines)
+    if after is None and key in LOGGED and not any(base.iterdir()):
+        shutil.copytree(LOGGED[key], base, dirs_exist_ok=True)
+        return
+    log(base, lines, after)
+    if after is None and key not in LOGGED:
+        LOGGED[key] = Path(shutil.copytree(base, LOGGED_IN / str(len(LOGGED))))
+
+
+def log(base: Path, lines: list[tuple], after: float | None) -> None:
     if after is None:
         vledger(base, "l0", "start", "--vehicle", VEHICLE, "--t", at(-0.1),
                 "--homeassistant", "2026.9.4", "--snapshot", "[]")
@@ -168,6 +188,16 @@ def met(base: Path, rid: str, rebuild: bool = True) -> str | None:
     """The start of the event receipt ``rid`` was assigned to, or None."""
     m = pairing(base, rebuild)[rid]
     return m["event_start"] if m["match"] == "event" else None
+
+
+@pytest.fixture(scope="module", autouse=True)
+def logged(tmp_path_factory):
+    """Where this module keeps the streams it has logged, for its run."""
+    global LOGGED_IN
+    LOGGED_IN = tmp_path_factory.mktemp("logged")
+    LOGGED.clear()
+    yield
+    LOGGED.clear()
 
 
 @pytest.fixture
