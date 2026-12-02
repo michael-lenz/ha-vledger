@@ -214,7 +214,16 @@ capture gap — a restart's snapshot entry that held through the gap is a
 reading at the start line, so the correction survives a restart
 (ADR-0035). A sensor that is `unavailable` at a reading holds its last
 number (ADR-0046). Without both readings there is no correction, and
-`fuel_level_corrected` or `soc_corrected` says so.
+`fuel_level_corrected` or `soc_corrected` says so. For a vehicle that has
+the stock's role — `fuel_level` for fuel, `soc` (with a net battery
+capacity) for the battery — a correction it lacks is missing, as where a
+boundary lies inside a capture gap: every figure that rests on it is then
+`null`, never the purchases or the charged energy in its place, and
+`gaps` names the gap (ADR-0076). Those are `fuel_consumed_l` where it
+comes from the level, `battery_kwh`, the costs per 100 km, `eur_per_100km`
+and both electric shares. A vehicle without the role never had a
+correction to miss: its litres consumed are the purchases, `estimated`,
+its battery energy what was charged.
 
 **The metrics.** Each comes with `<key>_quality`: the weakest of what it
 was computed from, in the order `receipt`, `measured`, `estimated`,
@@ -225,9 +234,9 @@ the weakest of the line's.
 |---|---|
 | `distance_km` | Σ the trips' distance |
 | `fuel_purchased_l`, `fuel_cost_eur` | what was bought: receipt quantities and prices; an unreceipted candidate by its `sensor_delta_l` at its `price_suggestion`, `estimated`, its cost `incomplete` without a price |
-| `fuel_consumed_l` | Σ the trips' `fuel_consumed_l` where every trip of the period has one from the trip computer, `measured`; else `fuel_purchased_l` + (level at start − level at end), `estimated` (ADR-0049) |
+| `fuel_consumed_l` | Σ the trips' `fuel_consumed_l` where every trip of the period has one from the trip computer, `measured`; else `fuel_purchased_l` + (level at start − level at end), `estimated` (ADR-0049); `null` where the level could not be read at both ends, `fuel_purchased_l` alone for a vehicle without a fuel level (ADR-0076) |
 | `grid_kwh`, `electricity_cost_eur` | Σ the sessions' `grid_kwh` and `cost_eur` as they carry them — priced at the tariff of their start, never re-priced here |
-| `battery_kwh` | Σ the sessions' `battery_kwh` + (SoC at start − SoC at end) × the net battery capacity — what the battery delivered, not what was charged into it, so it can exceed `grid_kwh`; `null` without a capacity |
+| `battery_kwh` | Σ the sessions' `battery_kwh` + (SoC at start − SoC at end) × the net battery capacity — what the battery delivered, not what was charged into it, so it can exceed `grid_kwh`; `null` without a capacity, and where the SoC could not be read at both ends (ADR-0076) |
 | `grid_kwh_per_100km`, `battery_kwh_per_100km` | on the whole distance, also with two energy carriers |
 | `fuel_eur_per_100km` | `fuel_consumed_l` at the period's mean receipt price (Σ price / Σ litres; with no receipt in the period, the last receipt's unit price before its end), per 100 km |
 | `electricity_eur_per_100km` | the electricity cost plus the SoC stock change, as grid-side kWh (× the charging loss factor) at the period's mean price per grid-side kWh, per 100 km |
@@ -236,7 +245,7 @@ the weakest of the line's.
 | `electric_distance_share` | the same weighted by the efficiencies `eta_el` and `eta_ice`; always `estimated` |
 | `charge_cycles` | Σ the sessions' ΔSoC / 100 %; SoC gained outside a session does not count |
 | `tank_fills` | `fuel_purchased_l` / the tank capacity; `null` without one |
-| `fuel_level_corrected`, `soc_corrected` | whether the stock correction could be made |
+| `fuel_level_corrected`, `soc_corrected` | whether the stock correction could be made; where it could not and the vehicle has the role, the figures on it are `null` |
 | `fuel_consumed_source` | where `fuel_consumed_l` came from: `trip_computer` or `fuel_level` |
 | `gaps` | the capture gaps overlapping the period: counts across them are lower bounds |
 
@@ -279,8 +288,8 @@ rate is:
 
 All three are `null` without a distance, without `fuel_level_resolution_l`
 where the litres come from the level, where the level could not be read
-at both ends (`fuel_level_corrected` `false`: the litres are then the
-purchases alone), or where the litres are within their error of zero and
+at both ends (`fuel_level_corrected` `false`: the litres are then `null`,
+or the purchases alone for a vehicle without a fuel level), or where the litres are within their error of zero and
 that error over the distance exceeds 0.1 L/100 km — the rule of a trip's
 rate.
 
