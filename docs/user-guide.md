@@ -83,10 +83,10 @@ cloud-polled entity may report long after — is kept beside it, as
 configuration names the attribute of the source entity that carries it:
 `measured_at` next to the role's `entity`. That attribute's value is read
 as a date and time with a zone, and a value that does not read as one is
-left out. The setup and options steps do not ask for such an attribute,
-so a vehicle set up here records no measurement time, whatever its
-entities' attributes hold; `vledger l0 state --measured-at`
-([below](#writing)) writes one by hand.
+left out. The setup does not ask for such an attribute, so a new vehicle
+records no measurement time; the options' **Measurement times** step
+(below) names it, once the vehicle is set up. `vledger l0 state
+--measured-at` ([below](#writing)) writes one by hand.
 
 Next to it, in the device's *Diagnostic* section, the raw log in numbers:
 the size of the current month file and of the whole log, the number of
@@ -108,13 +108,23 @@ that its mapping does not list — read as the opposite (*not charging*,
 that was wrong. Positions are redacted.
 
 **Options** (the entry's *Configure*): a menu over the same steps,
-pre-filled, plus the thresholds and time constants, the remaining
-parameters, where notifications go ([below](#events-and-notifications)),
-and **Storage**. For a charge point: the meter, the charging power,
+pre-filled, plus **Measurement times**, the thresholds and time
+constants, the remaining parameters, where notifications go
+([below](#events-and-notifications)), and **Storage**. For a charge point: the meter, the charging power,
 *add a tariff from a date* — tariffs are never edited; a new price is a new
 entry, and a correction is a new entry under the same date — and
 **Storage**. Saving any of them reloads the entry, which the stream
 records as stop, start and the new configuration.
+
+**Measurement times** shows one optional field per assigned role: the
+attribute of the role's entity that carries the source's own measurement
+time, chosen from the attributes the entity carries now, pre-filled with
+the current one; left empty, the role records none. The setup does not
+ask for it, since few sources supply one. Capture then records that
+attribute's value with every state of the role, as `measured_at`
+(above). A role given another entity in **Roles** loses its attribute,
+which named something on the old entity only; the step then offers the
+new entity's attributes.
 
 **Storage** has one field, **Data directory**: the directory the entry's
 stream is kept under — for a vehicle its receipts and derivation too —
