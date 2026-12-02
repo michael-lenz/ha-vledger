@@ -278,6 +278,11 @@ and carries the vehicle's fuel consumption:
 | `consumption_receipts` | how many receipts the interval spans |
 | `consumption_error_pct` | 2 × `fuel_level_resolution_l` / Σq; 0 for full to full, `null` without a resolution |
 
+The `consumption_*` keys are the fuel's tank-to-tank figure (VER-01),
+beside the fuel per 100 km on the whole distance, `fuel_l_per_100km`
+below (ADR-0070), and the electricity's `grid_kwh_per_100km` and
+`battery_kwh_per_100km`; the keys stay as decided (ADR-0071).
+
 The value is the latest interval whose error is below
 `consumption_error_pct` (5 %), extended back over as many receipts as it
 takes; full to full always qualifies. With none, the latest interval is
