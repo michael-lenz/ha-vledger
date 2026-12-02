@@ -166,6 +166,26 @@ async def test_the_consumption_and_its_interval(hass, vehicle_entry, period_line
     assert float(_state(hass, "sensor.volvo_tank_fills_in_total").state) == 12.4
 
 
+async def test_an_unknown_consumption_says_why(hass, vehicle_entry, period_lines):
+    """ADR-0081, point 3: while the tank-to-tank figure is unknown, the
+    entity shows why as an attribute, each value translated."""
+    lifetime = line("lifetime", "2026-07-01T08:00:00.000Z", "2026-10-09T10:00:00.000Z")
+    lifetime.update(dict.fromkeys(periods.CONSUMPTION), consumption_missing="one_receipt")
+    period_lines.append(lifetime)
+    await _setup(hass, vehicle_entry)
+    s = _state(hass, "sensor.volvo_fuel_per_100_km_in_total")
+    assert s.state == "unknown" and s.attributes["consumption_missing"] == "one_receipt"
+    period_lines[0] = dict(lifetime, consumption_l_per_100km=6.84, consumption_quality="receipt",
+                           consumption_missing=None)
+    await _rewrite(hass, vehicle_entry, "a7c1")
+    s = _state(hass, "sensor.volvo_fuel_per_100_km_in_total")
+    assert float(s.state) == 6.84 and s.attributes["consumption_missing"] is None
+    for lang in ("strings.json", "translations/en.json", "translations/de.json"):
+        named = json.loads((ROOT / lang).read_text())["entity"]["sensor"]["fuel_consumption"]
+        states = named["state_attributes"]["consumption_missing"]["state"]
+        assert set(states) == set(periods.MISSING) and all(states.values()), lang
+
+
 async def test_fuel_per_100_km_on_the_whole_distance_beside_the_tank_to_tank_figure(
         hass, vehicle_entry, period_lines):
     """ADR-0070, point 3: the lifetime line's fuel per 100 km on the whole

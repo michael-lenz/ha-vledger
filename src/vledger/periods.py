@@ -46,9 +46,16 @@ METRICS = ("distance_km", "fuel_purchased_l", "fuel_cost_eur", "fuel_consumed_l"
            "electric_distance_share", "charge_cycles", "tank_fills")
 
 #: What the lifetime line — and a report — say about the vehicle's fuel
-#: consumption (ADR-0014, point 5).
+#: consumption (ADR-0014, point 5), and why there is none (ADR-0081, point 1).
 CONSUMPTION = ("consumption_l_per_100km", "consumption_quality", "consumption_from",
-               "consumption_to", "consumption_receipts", "consumption_error_pct")
+               "consumption_to", "consumption_receipts", "consumption_error_pct",
+               "consumption_missing")
+
+#: Why there is no tank-to-tank figure, read from the latest two receipted
+#: refuellings (ADR-0081, point 2), in the order they are tried.
+NO_RECEIPT, ONE_RECEIPT, UNRECEIPTED, ODOMETER, LEVEL = (
+    "no_receipt", "one_receipt", "unreceipted", "odometer", "level")
+MISSING = (NO_RECEIPT, ONE_RECEIPT, UNRECEIPTED, ODOMETER, LEVEL)
 
 #: The lifetime line's fuel per 100 km on the whole distance (ADR-0070), beside
 #: the tank-to-tank figure and never in its place; named as a trip's are.
@@ -448,26 +455,56 @@ def intervals(s: Stream, refuellings: list[dict]) -> list[dict]:
     return out
 
 
-def chosen(found: list[dict], limit: float) -> dict:
+def missing(s: Stream, refuellings: list[dict]) -> str | None:
+    """Why no tank-to-tank interval could be formed (ADR-0081, point 2),
+    read from the latest two receipted refuellings: the first that holds of
+    ``no_receipt``, ``one_receipt``, ``unreceipted`` — a refuelling without
+    a receipt between them — ``odometer`` — missing at either, or not
+    increased — and ``level`` — not both full, and the settled level after
+    either missing. ``None`` where none holds: their interval is formed."""
+    ordered = sorted(refuellings, key=lambda e: clock.parse(e["start"]))
+    receipted = [i for i, e in enumerate(ordered) if e.get("confirmation") == RECEIPT]
+    if not receipted:
+        return NO_RECEIPT
+    if len(receipted) == 1:
+        return ONE_RECEIPT
+    ia, ib = receipted[-2:]
+    a, b = ordered[ia], ordered[ib]
+    if ib - ia > 1:
+        return UNRECEIPTED
+    odo_a, odo_b = _stock(s, "odometer", a["start"]), _stock(s, "odometer", b["start"])
+    if odo_a is None or odo_b is None or odo_b <= odo_a:
+        return ODOMETER
+    if not (a["full"] and b["full"]) and (a.get("level_after_l") is None or b.get("level_after_l") is None):
+        return LEVEL
+    return None
+
+
+def chosen(found: list[dict], limit: float, why: str | None = None) -> dict:
     """The consumption among intervals as :func:`intervals` lists them
     (VER-10): the latest whose relative error is below ``limit``, extended
     over as many receipts as it takes; a full-to-full one always
     qualifies. With none, the latest interval with its error — unknown
-    without a sensor resolution — and never suppressed."""
+    without a sensor resolution — and never suppressed. With no interval at
+    all, every key ``null`` but ``consumption_missing``, which is ``why``
+    (:func:`missing`; ADR-0081, point 1)."""
     x = next((x for x in found if x["error_pct"] is not None and x["error_pct"] < limit),
              found[0] if found else None)
     if x is None:
-        return dict.fromkeys(CONSUMPTION)
+        return dict(dict.fromkeys(CONSUMPTION), consumption_missing=why)
     return {"consumption_l_per_100km": _r(x["l_per_100km"], 3),
             "consumption_quality": x["quality"],
             "consumption_from": x["from"], "consumption_to": x["to"],
             "consumption_receipts": x["receipts"],
-            "consumption_error_pct": _r(x["error_pct"], 2)}
+            "consumption_error_pct": _r(x["error_pct"], 2),
+            "consumption_missing": None}
 
 
 def consumption(s: Stream, refuellings: list[dict]) -> dict:
-    """The vehicle's consumption: :func:`chosen` over every interval."""
-    return chosen(intervals(s, refuellings), float(s.thresholds()["consumption_error_pct"]))
+    """The vehicle's consumption: :func:`chosen` over every interval, and
+    why there is none (:func:`missing`)."""
+    return chosen(intervals(s, refuellings), float(s.thresholds()["consumption_error_pct"]),
+                  missing(s, refuellings))
 
 
 # --- the file ----------------------------------------------------------------

@@ -813,9 +813,76 @@ def test_an_unreceipted_refuelling_breaks_the_interval(tmp_path, capsys):
     receipt(tmp_path, capsys, 480, 3, 5.40)
     lines = by_period(periods.derive_from(tmp_path, V))
     assert lines["lifetime"]["consumption_l_per_100km"] is None
+    assert lines["lifetime"]["consumption_missing"] == "unreceipted"     # ADR-0081, point 2
     # The purchase still counts the candidate, by its sensor delta.
     assert lines["month"]["fuel_purchased_l"] == 29 and lines["month"]["fuel_purchased_l_quality"] == "estimated"
     assert lines["month"]["fuel_cost_eur"] == 40.40 and lines["month"]["fuel_cost_eur_quality"] == "incomplete"
+
+
+def anchored(base, capsys, start, litres, full):
+    """A refuelling receipt anchored at ``start``, meeting no detected
+    refuelling: it has no settled level after it."""
+    argv = ["receipt", "add", "refuelling", "--base", str(base), "--vehicle", "a7c1",
+            "--anchor", at(start), "--quantity-l", str(litres), "--total-price", str(litres * 1.8),
+            "--t", at(start + 1), "--full" if full else "--partial"]
+    assert main(argv) == 0
+    capsys.readouterr()
+
+
+def missing(base) -> tuple:
+    life = by_period(periods.derive_from(base, V))["lifetime"]
+    return life["consumption_l_per_100km"], life["consumption_missing"]
+
+
+@pytest.mark.req("REQ-0073")
+def test_with_a_figure_nothing_is_missing(tmp_path, capsys):
+    a_day(tmp_path, capsys)
+    assert missing(tmp_path) == (10, None)
+
+
+@pytest.mark.req("REQ-0073")
+def test_without_a_receipt_or_with_one_the_consumption_says_so(tmp_path, capsys):
+    """ADR-0081, point 2: no receipted refuelling, then exactly one."""
+    v = vehicle(tmp_path, capsys)
+    trip(v, 0, 1000, 30, fuel=17)
+    v.state(80, "fuel_level", 37, "L")
+    trip(v, 200, 1030, 30, fuel=34)
+    v.state(280, "fuel_level", 37, "L")
+    v.heartbeat(400)
+    assert missing(tmp_path) == (None, "no_receipt")
+    receipt(tmp_path, capsys, 80, 20, 35.00)
+    assert missing(tmp_path) == (None, "one_receipt")
+    receipt(tmp_path, capsys, 280, 3, 5.40)
+    assert missing(tmp_path) == (10, None)
+
+
+@pytest.mark.req("REQ-0073")
+def test_an_odometer_missing_or_standing_still_says_so(tmp_path, capsys):
+    """Two full receipts with no distance between them, then a vehicle
+    with no odometer at all (ADR-0081, point 2)."""
+    v = vehicle(tmp_path / "still", capsys)
+    v.heartbeat(400)
+    anchored(tmp_path / "still", capsys, 80, 20, full=True)
+    anchored(tmp_path / "still", capsys, 280, 3, full=True)
+    assert missing(tmp_path / "still") == (None, "odometer")
+
+    v = vehicle(tmp_path / "none", capsys, without=("odometer",))
+    v.heartbeat(400)
+    anchored(tmp_path / "none", capsys, 80, 20, full=True)
+    anchored(tmp_path / "none", capsys, 280, 3, full=True)
+    assert missing(tmp_path / "none") == (None, "odometer")
+
+
+@pytest.mark.req("REQ-0073")
+def test_a_level_missing_after_a_partial_fill_says_so(tmp_path, capsys):
+    """Two receipts that met no detected refuelling, 30 km apart: full to
+    full needs no level, a partial fill does (ADR-0081, point 2)."""
+    v = vehicle(tmp_path, capsys)
+    trip(v, 100, 1000, 30)
+    v.heartbeat(400)
+    anchored(tmp_path, capsys, 80, 20, full=True)
+    anchored(tmp_path, capsys, 280, 3, full=False)
+    assert missing(tmp_path) == (None, "level")
 
 
 def test_l1_holds_periods_and_line_by_line_equals_one_rebuild(tmp_path, capsys):

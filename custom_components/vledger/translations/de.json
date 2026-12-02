@@ -1491,6 +1491,7 @@
           "consumption_to": { "name": "Bis zum Beleg vom" },
           "consumption_receipts": { "name": "Umfasste Belege" },
           "consumption_error_pct": { "name": "Relativer Fehler (%)" },
+          "consumption_missing": { "name": "Warum unbekannt", "state": { "no_receipt": "Noch kein Tankbeleg", "one_receipt": "Ein Tankbeleg, wartet auf den nächsten", "unreceipted": "Ein Tankvorgang ohne Beleg zwischen den letzten beiden", "odometer": "Kein Kilometerstand oder keine Strecke zwischen den letzten beiden Belegen", "level": "Kein eingeschwungener Füllstand nach einem der letzten beiden Belege" } },
           "state_quality": { "name": "Qualität des Zustands", "state": { "measured": "Gemessen", "receipt": "Beleg", "estimated": "Geschätzt", "incomplete": "Unvollständig" } }
         }
       },

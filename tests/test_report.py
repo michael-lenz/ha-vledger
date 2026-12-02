@@ -94,6 +94,8 @@ def test_a_span_without_the_interval_has_no_consumption(ledger, tmp_path):
     assert m["grid_kwh_per_100km"] == 0 and m["electricity_cost_eur"] == 0
     assert r["intervals"] == [] and m["consumption_l_per_100km"] is None
     assert m["consumption_quality"] is None
+    # Why, read from the receipts in the span (ADR-0081, point 1): one.
+    assert m["consumption_missing"] == "one_receipt"
     # The end is inclusive, as --until is everywhere: a span ending at a
     # refuelling's start holds it.
     assert report.from_l1(tmp_path, V, since=at(150), until=at(280))["report"]["fuel_purchased_l"] == 3
@@ -121,6 +123,12 @@ def test_the_verb(ledger, tmp_path, capsys):
     r = json.loads(out)
     assert r["report"]["distance_km"] == 30 and r["intervals"] == []
     assert err.strip() == "0 tank-to-tank interval(s)"
+    # The table names why there is none (ADR-0081, point 4).
+    assert main(["report", "metrics", *ledger, "--since", at(150), "--until", at(400)]) == 0
+    assert ("consumption: no tank-to-tank interval in the span: "
+            "one refuelling receipt, waiting for the next\n") in capsys.readouterr().out
+    assert main(["report", "metrics", *ledger, "--since", at(300), "--until", at(400)]) == 0
+    assert "interval in the span: no refuelling receipt yet\n" in capsys.readouterr().out
     assert main(["report", "metrics", *ledger]) == 0
     assert "consumption: no tank-to-tank interval" not in capsys.readouterr().out
 

@@ -1491,6 +1491,7 @@
           "consumption_to": { "name": "To the receipt of" },
           "consumption_receipts": { "name": "Receipts spanned" },
           "consumption_error_pct": { "name": "Relative error (%)" },
+          "consumption_missing": { "name": "Why unknown", "state": { "no_receipt": "No refuelling receipt yet", "one_receipt": "One refuelling receipt, waiting for the next", "unreceipted": "A refuelling without a receipt between the latest two", "odometer": "No odometer reading or no distance between the latest two receipts", "level": "No settled fuel level after one of the latest two receipts" } },
           "state_quality": { "name": "Quality of the state", "state": { "measured": "Measured", "receipt": "Receipt", "estimated": "Estimated", "incomplete": "Incomplete" } }
         }
       },
