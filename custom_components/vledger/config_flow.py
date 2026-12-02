@@ -2,7 +2,9 @@
 """The config flow and the options flow (ADR-0008, point 4).
 
 A vehicle in four steps — name, roles, mapping, parameters — and a charge
-point in one. The options flow is a menu over the same steps, pre-filled.
+point in one. The options flow is a menu over the same steps, pre-filled,
+and over what the setup leaves out: each role's measurement-time
+attribute (ADR-0072), the thresholds, notifications and storage.
 What a step collects is exactly the configuration object the library
 defines (``vledger.config``), so the ``config`` line and the options can
 never drift.
@@ -158,6 +160,27 @@ def _mapping_schema(hass, roles: dict, current: dict | None = None) -> vol.Schem
     return vol.Schema(fields)
 
 
+def _measurement_times_schema(roles: dict) -> vol.Schema:
+    """One optional field per assigned role: Home Assistant's attribute
+    selector bound to the role's entity (ADR-0072, point 1)."""
+    return vol.Schema({
+        vol.Optional(role): selector.AttributeSelector(
+            selector.AttributeSelectorConfig(entity_id=roles[role]["entity"]))
+        for role in _ROLE_DOMAINS if role in roles})
+
+
+def _apply_measurement_times(roles: dict, values: dict) -> dict:
+    """Each role's ``measured_at`` as given; a field left empty names none."""
+    given = _clean(values)
+    out = {}
+    for role, spec in roles.items():
+        spec = {k: v for k, v in spec.items() if k != "measured_at"}
+        if given.get(role):
+            spec["measured_at"] = given[role]
+        out[role] = spec
+    return out
+
+
 def _apply_mapping(roles: dict, values: dict) -> dict:
     out = {r: dict(s) for r, s in roles.items()}
     for role, positive in vconfig.DOMAIN_STATES.items():
@@ -268,7 +291,8 @@ class VledgerOptionsFlow(OptionsFlow):
 
     async def async_step_init(self, user_input=None) -> ConfigFlowResult:
         if self.config_entry.data[DATA_KIND] == KIND_VEHICLE:
-            menu = ["roles", "mapping", "parameters", "thresholds", "notifications", "storage"]
+            menu = ["roles", "mapping", "measurement_times", "parameters", "thresholds",
+                    "notifications", "storage"]
         else:
             menu = ["meter", "power", "add_tariff", "storage"]
         return self.async_show_menu(step_id="init", menu_options=menu)
@@ -280,7 +304,12 @@ class VledgerOptionsFlow(OptionsFlow):
             old = opts["roles"]
             roles = {}
             for role, entity in _clean(user_input).items():
-                roles[role] = dict(old.get(role, {}), entity=entity)
+                spec = dict(old.get(role, {}))
+                if spec.get("entity") != entity:
+                    # An attribute names something only on the entity it
+                    # was chosen for (ADR-0072, point 3).
+                    spec.pop("measured_at", None)
+                roles[role] = dict(spec, entity=entity)
             if not any(r in vconfig.MOVEMENT_ROLES for r in roles):
                 errors["base"] = "no_movement_role"
             else:
@@ -297,6 +326,19 @@ class VledgerOptionsFlow(OptionsFlow):
             return self._finish(opts)
         return self.async_show_form(step_id="mapping",
                                     data_schema=_mapping_schema(self.hass, opts["roles"], opts["roles"]))
+
+    async def async_step_measurement_times(self, user_input=None) -> ConfigFlowResult:
+        """Which attribute of each role's entity carries the source's own
+        measurement time, or none (ADR-0072; REQ-0024)."""
+        opts = self._opts
+        if user_input is not None:
+            roles = _apply_measurement_times(opts["roles"], user_input)
+            opts.update(vconfig.vehicle(opts["name"], roles, opts["parameters"], opts["thresholds"]))
+            return self._finish(opts)
+        schema = self.add_suggested_values_to_schema(
+            _measurement_times_schema(opts["roles"]),
+            {r: s["measured_at"] for r, s in opts["roles"].items() if s.get("measured_at")})
+        return self.async_show_form(step_id="measurement_times", data_schema=schema)
 
     async def async_step_parameters(self, user_input=None) -> ConfigFlowResult:
         opts = self._opts
