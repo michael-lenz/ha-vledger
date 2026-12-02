@@ -34,6 +34,13 @@ trip's cost, which is computed whenever a trip is read and never stored
 event has no id: it is named by `(kind, subject, start)`, and a receipt
 that matched it is referenced by the receipt's UUID in the event.
 
+A charging session is spelled two ways: its `kind` and its verb are
+`charging` (`vledger derive charging`), its file and its export
+`charging-sessions.jsonl` and `charging-sessions.csv`, while a trip's
+and a refuelling's differ only by the plural (`trip`, `derive trips`,
+`trips.jsonl`). Both names stay as decided, since a rename would be a
+format version for a word (ADR-0071).
+
 A key spelled `eur` — `cost_eur`, `tariff_eur_per_kwh`, `fuel_cost_eur`,
 `electricity_cost_eur`, `eur_per_100km` and the other cost rates, and
 `eur_per_kwh` in a charge point's `config` line — holds an amount in the
