@@ -181,6 +181,11 @@ BATTERY_SLICE = ("start", "end", "quality", "distance_km", "distance_quality",
                  "battery_consumed_kwh", "battery_consumed_quality",
                  "battery_consumed_error_kwh", "battery_kwh_per_100km_error_pct")
 
+#: Two keys here say something other than their entities' names (ADR-0071,
+#: point 2): ``last_trip_fuel_consumption`` is the last trip's fuel per
+#: 100 km, and ``last_trip_electricity_consumption`` its battery energy per
+#: 100 km, not the grid side 'electricity' means elsewhere. The keys are
+#: unique ids in every install's entity registry and stay as they are.
 CONSUMPTION_SENSORS: tuple[ConsumptionSensorDescription, ...] = (
     ConsumptionSensorDescription(
         key="last_trip_fuel_consumption", translation_key="last_trip_fuel_consumption",
@@ -398,6 +403,10 @@ class WaitingSensor(_L1Sensor):
     """How many refuellings and charging sessions wait for a person to
     enter or settle a receipt (ADR-0016, point 4)."""
 
+    # ``unconfirmed_candidates`` counts every candidate waiting for a
+    # receipt, the ambiguous included, beside refuellings_waiting and
+    # charging_sessions_waiting; the key is a unique id and stays
+    # (ADR-0071, point 2).
     _attr_translation_key = "unconfirmed_candidates"
     _attr_state_class = SensorStateClass.MEASUREMENT
 
@@ -597,6 +606,8 @@ LIFETIME_SENSORS: tuple[LifetimeSensorDescription, ...] = (
         key="tank_fills_total", translation_key="tank_fills_total", needs=FUEL,
         state_class=SensorStateClass.TOTAL, suggested_display_precision=2,
         value="tank_fills", quality="tank_fills_quality"),
+    # ``fuel_consumption`` is fuel per 100 km in total, the tank-to-tank
+    # figure; the key is a unique id and stays (ADR-0071, point 2).
     LifetimeSensorDescription(
         key="fuel_consumption", translation_key="fuel_consumption", needs=FUEL,
         state_class=SensorStateClass.MEASUREMENT, native_unit_of_measurement=L_PER_100KM,
