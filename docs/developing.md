@@ -152,6 +152,8 @@ beside it, and `tests/test_fixtures.py` runs every directory there: a
 fresh rebuild has to yield that L1 (the `version` key aside, which a
 release changes), every vehicle's stream replayed line by line has to
 yield the same files as one rebuild, and every stream has to validate.
+None is committed yet: the first are the owner's (TASK-0034), and until
+then `tests/test_fixtures.py` finds no directory and runs nothing.
 
 1. Copy the data directory from the Home Assistant configuration
    directory (`vledger/`), or the subjects of it that belong together: a
@@ -253,9 +255,11 @@ custom_components/vledger/ the integration: flows, capture, entities, translatio
                            frontend/ the Lovelace card, served as it is
 tests/                     the library's tests; tests/ha/ the integration's;
                            tests/frontend/ the card's model;
-                           tests/fixtures/ real streams, anonymised
-acceptance/                one test file per requirement, shown met through the CLI
-                           or Home Assistant; browser.py what those of Home Assistant share
+                           tests/fixtures/ where real streams go, anonymised (none yet)
+acceptance/                the test files of each requirement, named after it, shown met
+                           through the CLI or Home Assistant, a second one ending _ha
+                           where it is shown in both; browser.py what those of Home
+                           Assistant share
 docs/                      design documents, operating manuals, the user guide
 .github/workflows/         tests.yml on every push, release.yml on a tag
 ```
