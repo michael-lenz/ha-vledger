@@ -780,7 +780,14 @@ beside it: `distance_quality`, `fuel_consumed_quality`,
 `fuel_l_per_100km_quality`, `battery_consumed_quality`,
 `battery_kwh_per_100km_quality`, and `fuel_cost_eur_quality`,
 `electricity_cost_eur_quality` and `cost_eur_quality` where the trip is
-printed; [l1-format.md](l1-format.md#trips) names every key of a trip. A trip that spans a capture
+printed; [l1-format.md](l1-format.md#trips) names every key of a trip.
+A measured distance is the odometer's or the trip counter's value at the
+end minus the value the vehicle stood at before it moved: the last sample
+before the trip's first movement, as its waypoints begin with the fix
+before it. Where a capture gap lies between that sample and the trip's
+start, the difference starts at the sample at the start instead, often
+the first moving one: the kilometres before it fell in the gap
+([derivations.md](derivations.md#trips), step 4). A trip that spans a capture
 gap is `incomplete`, and so is one whose standstill a gap falls into —
 its end is unknown; a gap after the standstill has elapsed leaves the
 completed trip as it was. A gap the vehicle's distance source held
